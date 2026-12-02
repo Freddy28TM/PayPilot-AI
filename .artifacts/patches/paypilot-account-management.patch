@@ -1,0 +1,651 @@
+diff --git a/README.md b/README.md
+index 77b570e..faf761c 100644
+--- a/README.md
++++ b/README.md
+@@ -53,6 +53,10 @@ credentials and test data only.
+ | GET | `/api/auth/status` | Reports whether setup is required and whether the caller is signed in |
+ | POST | `/api/auth/setup` | Creates the first owner account (only while none exists) and signs in |
+ | POST | `/api/auth/login` | Signs in with a username and password |
++| GET | `/api/auth/users` | Lists accounts (owner only) |
++| POST | `/api/auth/users` | Creates an employee account (owner only, CSRF token required) |
++| POST | `/api/auth/users/{id}/deactivate` | Deactivates an employee and revokes their sessions (owner only) |
++| POST | `/api/auth/users/{id}/reactivate` | Reactivates an employee (owner only) |
+ | POST | `/api/auth/logout` | Revokes the current session (requires CSRF token) |
+ | GET | `/api/paypal/orders/{order_id}` | Retrieves a PayPal Sandbox order |
+ | GET | `/api/paypal/orders/{order_id}/investigation` | Returns selected evidence, deterministic assessments, and an explanation |
+@@ -123,9 +127,14 @@ operations service.
+   (and `Secure` over HTTPS); sessions expire after 8 hours; the state-changing
+   reconciliation upload and logout require a per-page-load CSRF token; failed
+   sign-ins are audited and throttled (5 failures per username and client
+-  address per 5 minutes, held in memory). Only one account (the owner) can be
+-  created through the interface; there is no role-based authorization,
+-  password reset, multi-factor authentication, or user management yet.
++  address per 5 minutes, held in memory). There are two roles. The single owner is created
++  during first-time setup; there is no public registration. The owner can add,
++  deactivate, and reactivate employee accounts (the **Team accounts** panel).
++  Employees can investigate, reconcile, and view history and analytics but
++  cannot manage accounts; owners cannot be created, changed, or deactivated
++  through the API. Account creation, deactivation, and reactivation are
++  audited (the audit table does not yet record which owner acted). There is
++  no password reset or multi-factor authentication.
+ - First-time setup is open to whoever reaches the server first. Complete it
+   yourself before exposing the app to anyone else, and do not expose it to the
+   public internet or an untrusted network without TLS and further review.
+diff --git a/backend/auth.py b/backend/auth.py
+index cb8e4f4..13d4692 100644
+--- a/backend/auth.py
++++ b/backend/auth.py
+@@ -431,6 +431,71 @@ class AuthRepository:
+             return None
+         return {"id": user["id"], "username": user["username"], "role": user["role"]}
+ 
++    def list_users(self) -> list[dict]:
++        """Return all accounts without credential material."""
++        with self._connection() as connection:
++            connection.row_factory = sqlite3.Row
++            rows = connection.execute(
++                """
++                SELECT id, username, role, is_active, created_at
++                FROM auth_users
++                ORDER BY id
++                """
++            ).fetchall()
++        return [dict(row) for row in rows]
++
++    def set_user_active(self, user_id: int, active: bool, actor_id: int) -> bool:
++        """Activate or deactivate an employee account.
++
++        Owners cannot be changed here and nobody can change their own
++        account. Deactivation also revokes the account's live sessions.
++        Returns False when the account does not exist.
++        """
++        if isinstance(user_id, bool) or not isinstance(user_id, int):
++            return False
++        if user_id == actor_id:
++            raise ValueError("You cannot change your own account.")
++
++        now = _timestamp(_now())
++        with self._connection() as connection:
++            row = connection.execute(
++                "SELECT username, role FROM auth_users WHERE id = ?",
++                (user_id,),
++            ).fetchone()
++            if row is None:
++                return False
++            username, role = row
++            if role != "employee":
++                raise ValueError("Only employee accounts can be changed.")
++
++            connection.execute(
++                "UPDATE auth_users SET is_active = ? WHERE id = ?",
++                (1 if active else 0, user_id),
++            )
++            if not active:
++                connection.execute(
++                    """
++                    UPDATE auth_sessions SET revoked_at = ?
++                    WHERE user_id = ? AND revoked_at IS NULL
++                    """,
++                    (now, user_id),
++                )
++            connection.execute(
++                """
++                INSERT INTO auth_audit_events (
++                    user_id, username, event_type, succeeded, occurred_at
++                )
++                VALUES (?, ?, ?, 1, ?)
++                """,
++                (
++                    user_id,
++                    username,
++                    "account_reactivated" if active else "account_deactivated",
++                    now,
++                ),
++            )
++        return True
++
+     def rotate_csrf_token(self, session_id: int) -> str | None:
+         """Replace a valid session's CSRF secret and return it once."""
+         if isinstance(session_id, bool) or not isinstance(session_id, int):
+diff --git a/backend/main.py b/backend/main.py
+index 533069b..01ee53d 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -83,6 +83,7 @@ SESSION_COOKIE = "paypilot_session"
+ SESSION_TTL_HOURS = 8
+ CSRF_HEADER = "X-CSRF-Token"
+ CSRF_PLACEHOLDER = "__CSRF_TOKEN__"
++ROLE_PLACEHOLDER = "__USER_ROLE__"
+ 
+ 
+ class _LoginThrottle:
+@@ -173,6 +174,25 @@ def require_csrf_user(
+     return session
+ 
+ 
++def require_owner(
++    session: Annotated[dict, Depends(require_user)],
++) -> dict:
++    """Require the signed-in user to be an owner."""
++    if session["role"] != "owner":
++        raise HTTPException(
++            status_code=403,
++            detail="Owner permission is required.",
++        )
++    return session
++
++
++def require_owner_csrf(
++    session: Annotated[dict, Depends(require_csrf_user)],
++) -> dict:
++    """Require an owner session plus a valid CSRF token."""
++    return require_owner(session)
++
++
+ def _set_session_cookie(
+     request: Request, response: Response, token: str
+ ) -> None:
+@@ -240,8 +260,11 @@ def serve_frontend(
+         return RedirectResponse("/login", status_code=303)
+ 
+     html = (_FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
++    html = html.replace(CSRF_PLACEHOLDER, csrf_token).replace(
++        ROLE_PLACEHOLDER, session["role"]
++    )
+     return HTMLResponse(
+-        html.replace(CSRF_PLACEHOLDER, csrf_token),
++        html,
+         headers={"Cache-Control": "no-store"},
+     )
+ 
+@@ -359,6 +382,92 @@ def auth_login(
+     return {"username": user["username"], "role": user["role"]}
+ 
+ 
++@app.get("/api/auth/users")
++def list_accounts(
++    _owner: Annotated[dict, Depends(require_owner)],
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict[str, object]:
++    """List accounts (owner only)."""
++    try:
++        users = auth.list_users()
++    except (sqlite3.Error, OSError) as exc:
++        raise HTTPException(
++            status_code=503,
++            detail="Authentication services are temporarily unavailable.",
++        ) from exc
++    return {"users": users, "count": len(users)}
++
++
++@app.post("/api/auth/users", status_code=201)
++def create_employee_account(
++    credentials: Credentials,
++    owner: Annotated[dict, Depends(require_owner_csrf)],
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict[str, object]:
++    """Create an employee account (owner only; owners cannot be created here)."""
++    try:
++        user_id = auth.create_user(
++            credentials.username,
++            credentials.password,
++            "employee",
++            created_by=owner["user_id"],
++        )
++    except ValueError as exc:
++        raise HTTPException(status_code=422, detail=str(exc)) from exc
++    except sqlite3.IntegrityError as exc:
++        raise HTTPException(
++            status_code=409,
++            detail="That username is already in use.",
++        ) from exc
++    except (sqlite3.Error, OSError) as exc:
++        raise HTTPException(
++            status_code=503,
++            detail="Authentication services are temporarily unavailable.",
++        ) from exc
++    return {
++        "id": user_id,
++        "username": credentials.username.strip(),
++        "role": "employee",
++    }
++
++
++def _change_account_state(
++    user_id: int, active: bool, owner: dict, auth: AuthRepository
++) -> dict[str, object]:
++    try:
++        found = auth.set_user_active(user_id, active, owner["user_id"])
++    except ValueError as exc:
++        raise HTTPException(status_code=403, detail=str(exc)) from exc
++    except (sqlite3.Error, OSError) as exc:
++        raise HTTPException(
++            status_code=503,
++            detail="Authentication services are temporarily unavailable.",
++        ) from exc
++    if not found:
++        raise HTTPException(status_code=404, detail="Account was not found.")
++    return {"id": user_id, "is_active": active}
++
++
++@app.post("/api/auth/users/{user_id}/deactivate")
++def deactivate_account(
++    user_id: Annotated[int, Path(ge=1)],
++    owner: Annotated[dict, Depends(require_owner_csrf)],
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict[str, object]:
++    """Deactivate an employee and revoke their sessions (owner only)."""
++    return _change_account_state(user_id, False, owner, auth)
++
++
++@app.post("/api/auth/users/{user_id}/reactivate")
++def reactivate_account(
++    user_id: Annotated[int, Path(ge=1)],
++    owner: Annotated[dict, Depends(require_owner_csrf)],
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict[str, object]:
++    """Reactivate an employee account (owner only)."""
++    return _change_account_state(user_id, True, owner, auth)
++
++
+ @app.post("/api/auth/logout")
+ def auth_logout(
+     request: Request,
+diff --git a/frontend/index.html b/frontend/index.html
+index fdf4d7e..8415f84 100644
+--- a/frontend/index.html
++++ b/frontend/index.html
+@@ -5,6 +5,7 @@
+   <meta name="viewport" content="width=device-width, initial-scale=1">
+   <meta name="theme-color" content="#101c2d">
+   <meta name="csrf-token" content="__CSRF_TOKEN__">
++  <meta name="user-role" content="__USER_ROLE__">
+   <title>PayPilot AI — Payment Operations</title>
+   <style>
+     :root {
+@@ -659,6 +660,21 @@
+       >Loading investigation history…</p>
+       <div id="history-list" class="history-list"></div>
+     </section>
++
++    <section class="panel" id="team-panel" hidden aria-labelledby="team-heading">
++      <h2 id="team-heading">Team accounts</h2>
++      <p class="intro">Owners can add employees and deactivate or reactivate them.
++        Employees can investigate and reconcile but cannot manage accounts.</p>
++      <form id="team-form" autocomplete="off">
++        <label for="team-username">Employee username</label>
++        <input id="team-username" minlength="3" maxlength="64" required>
++        <label for="team-password">Temporary password (12+ characters)</label>
++        <input id="team-password" type="password" minlength="12" maxlength="1024" required>
++        <button type="submit" id="team-add">Add employee</button>
++      </form>
++      <div id="team-message" class="message" role="status"></div>
++      <ul id="team-list"></ul>
++    </section>
+   </main>
+ 
+   <footer>
+@@ -1523,6 +1539,95 @@
+       }
+     });
+   loadInvestigationHistory();
++
++  // Owner-only team management. Employees never see or load this panel.
++  (function setupTeamPanel() {
++    const roleMeta = typeof document.querySelector === "function"
++      ? document.querySelector('meta[name="user-role"]')
++      : null;
++    if (!roleMeta || roleMeta.getAttribute("content") !== "owner") return;
++
++    const panel = document.getElementById("team-panel");
++    const teamForm = document.getElementById("team-form");
++    const teamList = document.getElementById("team-list");
++    const teamMessage = document.getElementById("team-message");
++    panel.hidden = false;
++
++    function say(text, type = "info") {
++      teamMessage.textContent = text;
++      teamMessage.className = `message ${type}`;
++    }
++
++    async function post(path, body) {
++      return apiFetch(path, {
++        method: "POST",
++        headers: {
++          "Accept": "application/json",
++          "Content-Type": "application/json",
++          "X-CSRF-Token": csrfToken()
++        },
++        body: body === undefined ? undefined : JSON.stringify(body)
++      });
++    }
++
++    async function loadTeam() {
++      try {
++        const response = await apiFetch("/api/auth/users", {
++          headers: { "Accept": "application/json" }
++        });
++        const data = await response.json();
++        if (!response.ok || !Array.isArray(data.users)) throw new Error();
++        teamList.replaceChildren();
++        for (const user of data.users) {
++          const item = document.createElement("li");
++          item.textContent =
++            `${user.username} · ${user.role} · ${user.is_active ? "active" : "deactivated"} `;
++          if (user.role === "employee") {
++            const toggle = document.createElement("button");
++            toggle.type = "button";
++            toggle.className = "link-button";
++            toggle.textContent = user.is_active ? "Deactivate" : "Reactivate";
++            toggle.addEventListener("click", async () => {
++              const action = user.is_active ? "deactivate" : "reactivate";
++              const result = await post(`/api/auth/users/${user.id}/${action}`);
++              say(result.ok ? "Account updated." : "The change could not be made.",
++                  result.ok ? "info" : "error");
++              await loadTeam();
++            });
++            item.appendChild(toggle);
++          }
++          teamList.appendChild(item);
++        }
++      } catch {
++        say("Team accounts could not be loaded.", "error");
++      }
++    }
++
++    teamForm.addEventListener("submit", async (event) => {
++      event.preventDefault();
++      const username = document.getElementById("team-username");
++      const password = document.getElementById("team-password");
++      const result = await post("/api/auth/users", {
++        username: username.value,
++        password: password.value
++      });
++      const messages = {
++        201: "Employee added.",
++        409: "That username is already in use.",
++        422: "Check the username (3–64 letters, digits, . _ -) and password (12+ characters).",
++        403: "Your session security token expired. Reload the page."
++      };
++      say(messages[result.status] || "The account could not be created.",
++          result.status === 201 ? "info" : "error");
++      if (result.status === 201) {
++        username.value = "";
++        password.value = "";
++      }
++      await loadTeam();
++    });
++
++    loadTeam();
++  })();
+   </script>
+ </body>
+ </html>
+diff --git a/tests/test_account_management.py b/tests/test_account_management.py
+new file mode 100644
+index 0000000..da92071
+--- /dev/null
++++ b/tests/test_account_management.py
+@@ -0,0 +1,262 @@
++"""Owner/employee authorization and account-management tests."""
++
++import re
++import sqlite3
++
++import pytest
++from fastapi.testclient import TestClient
++
++from backend import main
++from backend.auth import AuthRepository
++from backend.main import app, get_auth_repository
++
++pytestmark = pytest.mark.real_auth
++
++PASSWORD = "Strong-Test-Password-2026!"
++EMPLOYEE_PASSWORD = "Employee-Password-2026!"
++
++
++@pytest.fixture
++def clients(tmp_path):
++    repository = AuthRepository(tmp_path / "auth.sqlite3")
++    repository.initialize()
++    app.dependency_overrides[get_auth_repository] = lambda: repository
++    try:
++        with (
++            TestClient(app, follow_redirects=False) as owner,
++            TestClient(app, follow_redirects=False) as employee,
++        ):
++            owner.repository = repository
++            owner.post(
++                "/api/auth/setup",
++                json={"username": "the.owner", "password": PASSWORD},
++            ).raise_for_status()
++            yield owner, employee
++    finally:
++        app.dependency_overrides.clear()
++
++
++def csrf(client):
++    page = client.get("/")
++    assert page.status_code == 200
++    return re.search(r'name="csrf-token" content="([^"]+)"', page.text).group(1)
++
++
++def headers(client):
++    return {main.CSRF_HEADER: csrf(client)}
++
++
++def make_employee(owner, username="emp.one"):
++    response = owner.post(
++        "/api/auth/users",
++        json={"username": username, "password": EMPLOYEE_PASSWORD},
++        headers=headers(owner),
++    )
++    assert response.status_code == 201, response.text
++    return response.json()
++
++
++def sign_in_employee(employee, username="emp.one"):
++    response = employee.post(
++        "/api/auth/login",
++        json={"username": username, "password": EMPLOYEE_PASSWORD},
++    )
++    assert response.status_code == 200
++    return response
++
++
++def test_owner_creates_employee_who_can_use_business_routes(clients):
++    owner, employee = clients
++
++    created = make_employee(owner)
++    assert created["role"] == "employee"
++
++    sign_in_employee(employee)
++    assert employee.get("/api/investigations").status_code == 200
++    assert employee.get("/api/auth/status").json()["role"] == "employee"
++
++
++def test_created_accounts_are_always_employees(clients):
++    owner, _ = clients
++
++    response = owner.post(
++        "/api/auth/users",
++        json={"username": "sneaky", "password": EMPLOYEE_PASSWORD, "role": "owner"},
++        headers=headers(owner),
++    )
++
++    assert response.status_code == 422
++    assert owner.repository.get_user_for_login("sneaky") is None
++
++
++def test_employee_cannot_manage_accounts(clients):
++    owner, employee = clients
++    make_employee(owner)
++    sign_in_employee(employee)
++
++    assert employee.get("/api/auth/users").status_code == 403
++    created = employee.post(
++        "/api/auth/users",
++        json={"username": "evil.one", "password": EMPLOYEE_PASSWORD},
++        headers=headers(employee),
++    )
++    assert created.status_code == 403
++    assert (
++        employee.post(
++            "/api/auth/users/1/deactivate", headers=headers(employee)
++        ).status_code
++        == 403
++    )
++    assert owner.repository.get_user_for_login("evil.one") is None
++
++
++def test_account_management_requires_login_and_csrf(clients):
++    owner, employee = clients
++
++    assert employee.get("/api/auth/users").status_code == 401
++    assert (
++        employee.post(
++            "/api/auth/users",
++            json={"username": "no.login", "password": EMPLOYEE_PASSWORD},
++        ).status_code
++        == 401
++    )
++    # Signed in, but without a CSRF token.
++    assert (
++        owner.post(
++            "/api/auth/users",
++            json={"username": "no.csrf", "password": EMPLOYEE_PASSWORD},
++        ).status_code
++        == 403
++    )
++
++
++def test_listing_never_exposes_credentials(clients):
++    owner, _ = clients
++    make_employee(owner)
++
++    body = owner.get("/api/auth/users").json()
++
++    assert body["count"] == 2
++    assert {u["username"] for u in body["users"]} == {"the.owner", "emp.one"}
++    for user in body["users"]:
++        assert set(user) == {"id", "username", "role", "is_active", "created_at"}
++
++
++def test_duplicate_and_weak_employee_input(clients):
++    owner, _ = clients
++    make_employee(owner)
++
++    duplicate = owner.post(
++        "/api/auth/users",
++        json={"username": "EMP.ONE", "password": EMPLOYEE_PASSWORD},
++        headers=headers(owner),
++    )
++    weak = owner.post(
++        "/api/auth/users",
++        json={"username": "weak.pw", "password": "short"},
++        headers=headers(owner),
++    )
++
++    assert duplicate.status_code == 409
++    assert weak.status_code == 422
++
++
++def test_deactivation_blocks_login_and_revokes_live_session(clients):
++    owner, employee = clients
++    created = make_employee(owner)
++    sign_in_employee(employee)
++    assert employee.get("/api/investigations").status_code == 200
++
++    response = owner.post(
++        f"/api/auth/users/{created['id']}/deactivate", headers=headers(owner)
++    )
++
++    assert response.status_code == 200
++    assert response.json() == {"id": created["id"], "is_active": False}
++    assert employee.get("/api/investigations").status_code == 401
++    employee.cookies.clear()
++    relogin = employee.post(
++        "/api/auth/login",
++        json={"username": "emp.one", "password": EMPLOYEE_PASSWORD},
++    )
++    assert relogin.status_code == 401
++
++
++def test_reactivation_restores_access(clients):
++    owner, employee = clients
++    created = make_employee(owner)
++    owner.post(
++        f"/api/auth/users/{created['id']}/deactivate", headers=headers(owner)
++    )
++
++    response = owner.post(
++        f"/api/auth/users/{created['id']}/reactivate", headers=headers(owner)
++    )
++
++    assert response.status_code == 200
++    sign_in_employee(employee)
++    assert employee.get("/api/investigations").status_code == 200
++
++
++def test_owner_cannot_deactivate_self_or_other_owner(clients):
++    owner, _ = clients
++    owner_id = owner.repository.get_user_for_login("the.owner")["id"]
++
++    own = owner.post(
++        f"/api/auth/users/{owner_id}/deactivate", headers=headers(owner)
++    )
++
++    assert own.status_code == 403
++    assert owner.get("/api/investigations").status_code == 200
++
++    # A second owner (created out-of-band) is also protected.
++    other = owner.repository.create_user("other.owner", PASSWORD, "owner")
++    protected = owner.post(
++        f"/api/auth/users/{other}/deactivate", headers=headers(owner)
++    )
++    assert protected.status_code == 403
++
++
++def test_unknown_account_returns_404(clients):
++    owner, _ = clients
++
++    response = owner.post(
++        "/api/auth/users/9999/deactivate", headers=headers(owner)
++    )
++
++    assert response.status_code == 404
++
++
++def test_account_changes_are_audited(clients):
++    owner, _ = clients
++    created = make_employee(owner)
++    owner.post(
++        f"/api/auth/users/{created['id']}/deactivate", headers=headers(owner)
++    )
++    owner.post(
++        f"/api/auth/users/{created['id']}/reactivate", headers=headers(owner)
++    )
++
++    with sqlite3.connect(owner.repository.database_path) as connection:
++        events = [
++            row[0]
++            for row in connection.execute(
++                "SELECT event_type FROM auth_audit_events "
++                "WHERE username = 'emp.one' ORDER BY id"
++            )
++        ]
++
++    assert events == [
++        "account_created",
++        "account_deactivated",
++        "account_reactivated",
++    ]
++
++
++def test_homepage_exposes_role_to_the_page(clients):
++    owner, _ = clients
++
++    page = owner.get("/")
++
++    assert 'name="user-role" content="owner"' in page.text

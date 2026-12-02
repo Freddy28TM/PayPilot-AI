@@ -1,0 +1,664 @@
+diff --git a/.env.example b/.env.example
+index 309b6cf..c340f20 100644
+--- a/.env.example
++++ b/.env.example
+@@ -9,3 +9,8 @@ GEMINI_API_KEY=
+ GEMINI_MODEL=gemini-2.5-flash
+ OPENROUTER_API_KEY=
+ OPENROUTER_MODEL=openrouter/free
++
++# Optional: keep the database, backups, logs, exports and recovery copies
++# outside the source repository. Must be an absolute path. If unset, the
++# legacy in-repository data/ directory is used.
++# PAYPILOT_DATA_DIR=/data/paypilot-data
+diff --git a/README.md b/README.md
+index faf761c..1bd1a13 100644
+--- a/README.md
++++ b/README.md
+@@ -176,3 +176,10 @@ The frontend tests use Node.js's built-in test runner; npm is not required.
+ ## License
+ 
+ PayPilot AI is released under the [Apache License 2.0](LICENSE).
++
++## Runtime data, backup and recovery
++
++Set `PAYPILOT_DATA_DIR` to keep the database, backups, logs, exports and
++recovery copies outside the source repository. See
++[docs/DATA-LAYOUT.md](docs/DATA-LAYOUT.md) for the layout, `scripts/backup_db.py`
++and `scripts/restore_db.py`.
+diff --git a/backend/auth.py b/backend/auth.py
+index 13d4692..3bd04dc 100644
+--- a/backend/auth.py
++++ b/backend/auth.py
+@@ -11,7 +11,7 @@ from contextlib import contextmanager
+ from datetime import UTC, datetime, timedelta
+ from pathlib import Path
+ 
+-from backend.database import DEFAULT_DATABASE_PATH
++from backend.paths import resolve_database_path
+ 
+ _USERNAME_PATTERN = re.compile(r"^[a-zA-Z0-9_.-]{3,64}$")
+ _PASSWORD_MIN_LENGTH = 12
+@@ -116,8 +116,10 @@ def _dummy_password_hash() -> str:
+ class AuthRepository:
+     """Store user accounts, hashed sessions, and security audit events."""
+ 
+-    def __init__(self, database_path: str | Path = DEFAULT_DATABASE_PATH):
+-        self.database_path = Path(database_path)
++    def __init__(self, database_path: str | Path | None = None):
++        self.database_path = (
++            Path(database_path) if database_path else resolve_database_path()
++        )
+ 
+     @contextmanager
+     def _connection(self) -> Iterator[sqlite3.Connection]:
+diff --git a/backend/config.py b/backend/config.py
+index 2dad351..e07062d 100644
+--- a/backend/config.py
++++ b/backend/config.py
+@@ -1,5 +1,7 @@
+ """Validated application settings; never print secret values."""
+ 
++from pathlib import Path
++
+ from pydantic import SecretStr
+ from pydantic_settings import BaseSettings, SettingsConfigDict
+ 
+@@ -17,6 +19,8 @@ class Settings(BaseSettings):
+     openrouter_api_key: SecretStr | None = None
+     openrouter_model: str = "openrouter/free"
+ 
++    paypilot_data_dir: Path | None = None
++
+     paypal_environment: str = "sandbox"
+     paypal_client_id: SecretStr | None = None
+     paypal_client_secret: SecretStr | None = None
+diff --git a/backend/data_tools.py b/backend/data_tools.py
+new file mode 100644
+index 0000000..448993e
+--- /dev/null
++++ b/backend/data_tools.py
+@@ -0,0 +1,107 @@
++"""Safe SQLite backup and restore helpers.
++
++Backups use SQLite's online backup API, so they are consistent even while the
++application is running. Restores never overwrite an existing file: they write
++a verified copy to a new path (by default in the recovery directory) so an
++operator can inspect it before putting it into service.
++"""
++
++import os
++import sqlite3
++from datetime import UTC, datetime
++from pathlib import Path
++
++from backend.paths import get_data_paths
++
++
++class DataToolError(Exception):
++    """A backup or restore could not be completed safely."""
++
++
++def _timestamp() -> str:
++    return datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
++
++
++def verify_database(path: Path) -> None:
++    """Raise DataToolError unless ``path`` is an intact SQLite database."""
++    if not path.is_file():
++        raise DataToolError(f"Not a file: {path}")
++    try:
++        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
++        try:
++            result = connection.execute("PRAGMA integrity_check").fetchone()
++        finally:
++            connection.close()
++    except sqlite3.Error as exc:
++        raise DataToolError(f"Not a readable SQLite database: {path}") from exc
++    if not result or result[0] != "ok":
++        raise DataToolError(f"Integrity check failed for {path}")
++
++
++def _copy_database(source: Path, destination: Path) -> None:
++    """Copy via the SQLite backup API into a brand-new file."""
++    destination.parent.mkdir(parents=True, exist_ok=True)
++    # O_EXCL guarantees we never overwrite an existing file.
++    try:
++        descriptor = os.open(
++            destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
++        )
++    except FileExistsError as exc:
++        raise DataToolError(f"Refusing to overwrite: {destination}") from exc
++    os.close(descriptor)
++    try:
++        src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
++        try:
++            dst = sqlite3.connect(destination)
++            try:
++                src.backup(dst)
++            finally:
++                dst.close()
++        finally:
++            src.close()
++        verify_database(destination)
++    except (sqlite3.Error, DataToolError) as exc:
++        destination.unlink(missing_ok=True)
++        if isinstance(exc, DataToolError):
++            raise
++        raise DataToolError(f"Copy failed: {exc}") from exc
++    os.chmod(destination, 0o600)
++
++
++def create_backup(
++    source: Path | None = None, backup_dir: Path | None = None
++) -> Path:
++    """Write a verified, timestamped backup and return its path."""
++    paths = get_data_paths()
++    source = Path(source) if source else paths.database
++    backup_dir = Path(backup_dir) if backup_dir else paths.backups
++    if not source.is_file():
++        raise DataToolError(f"Database not found: {source}")
++    backup_dir.mkdir(parents=True, exist_ok=True)
++    os.chmod(backup_dir, 0o700)
++    destination = backup_dir / f"paypilot-{_timestamp()}.sqlite3"
++    _copy_database(source, destination)
++    return destination
++
++
++def restore_backup(
++    backup: Path,
++    target: Path | None = None,
++    live_database: Path | None = None,
++) -> Path:
++    """Restore ``backup`` to a NEW file and return its path.
++
++    Never overwrites an existing file and never writes to the live database.
++    """
++    paths = get_data_paths()
++    backup = Path(backup)
++    live = Path(live_database) if live_database else paths.database
++    if target is None:
++        target = paths.recovery / f"restored-{_timestamp()}.sqlite3"
++    target = Path(target)
++
++    if target.resolve() == live.resolve():
++        raise DataToolError("Refusing to restore over the live database.")
++    verify_database(backup)
++    _copy_database(backup, target)
++    return target
+diff --git a/backend/database.py b/backend/database.py
+index 3356e5b..58d073e 100644
+--- a/backend/database.py
++++ b/backend/database.py
+@@ -6,6 +6,8 @@ from datetime import UTC, datetime
+ from pathlib import Path
+ from typing import Any
+ 
++from backend.paths import LEGACY_DATA_DIR, resolve_database_path
++
+ ALLOWED_ORDER_CLASSIFICATIONS = frozenset({
+     "completed_settlement_unverified",
+     "insufficient_evidence",
+@@ -17,16 +19,18 @@ ALLOWED_ORDER_CLASSIFICATIONS = frozenset({
+     "unknown_status_review",
+ })
+ 
+-DEFAULT_DATABASE_PATH = (
+-    Path(__file__).resolve().parent.parent / "data" / "paypilot.sqlite3"
+-)
++# Legacy in-repository location, kept for backward compatibility. Runtime
++# code resolves the real location with resolve_database_path().
++DEFAULT_DATABASE_PATH = LEGACY_DATA_DIR / "paypilot.sqlite3"
+ 
+ 
+ class InvestigationRepository:
+     """Store minimal historical snapshots of PayPal investigations."""
+ 
+-    def __init__(self, database_path: str | Path = DEFAULT_DATABASE_PATH):
+-        self.database_path = Path(database_path)
++    def __init__(self, database_path: str | Path | None = None):
++        self.database_path = (
++            Path(database_path) if database_path else resolve_database_path()
++        )
+ 
+     def initialize(self) -> None:
+         """Create the database directory and history table if needed."""
+@@ -145,8 +149,10 @@ ALLOWED_RISK_SIGNALS = frozenset({
+ class ReconciliationRepository:
+     """Persist minimal, immutable snapshots of reconciliation runs."""
+ 
+-    def __init__(self, database_path: str | Path = DEFAULT_DATABASE_PATH):
+-        self.database_path = Path(database_path)
++    def __init__(self, database_path: str | Path | None = None):
++        self.database_path = (
++            Path(database_path) if database_path else resolve_database_path()
++        )
+ 
+     def initialize(self) -> None:
+         """Create reconciliation history tables when needed."""
+diff --git a/backend/main.py b/backend/main.py
+index 01ee53d..4451855 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -30,6 +30,7 @@ from backend.evidence import (
+     select_order_evidence,
+ )
+ from backend.explainer import GeminiExplainer
++from backend.paths import get_data_paths
+ from backend.paypal_client import PayPalAPIError, PayPalClient
+ from backend.reconciliation import MAX_CSV_BYTES, ReconciliationInputError
+ from backend.reconciliation_service import reconcile_csv
+@@ -39,6 +40,9 @@ from backend.reconciliation_service import reconcile_csv
+ async def lifespan(app: FastAPI):
+     """Create and close the shared PayPal client."""
+     settings = get_settings()
++    data_paths = get_data_paths()
++    if not data_paths.legacy_layout:
++        data_paths.ensure_directories()
+     client = PayPalClient(settings=settings)
+     app.state.paypal_client = client
+     app.state.gemini_explainer = GeminiExplainer(settings=settings)
+diff --git a/backend/paths.py b/backend/paths.py
+new file mode 100644
+index 0000000..0367126
+--- /dev/null
++++ b/backend/paths.py
+@@ -0,0 +1,93 @@
++"""Runtime data locations.
++
++Operational files (database, backups, logs, exports, recovery copies) live
++under one data directory. Set ``PAYPILOT_DATA_DIR`` to keep them outside the
++source repository, for example ``/data/paypilot-data``. When it is unset the
++legacy in-repository ``data/`` location is used so existing setups keep
++working unchanged.
++"""
++
++import os
++from dataclasses import dataclass
++from pathlib import Path
++
++DATA_DIR_ENV = "PAYPILOT_DATA_DIR"
++DATABASE_FILENAME = "paypilot.sqlite3"
++LEGACY_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
++
++
++@dataclass(frozen=True)
++class DataPaths:
++    """Resolved runtime locations for one data directory."""
++
++    root: Path
++    databases: Path
++    backups: Path
++    logs: Path
++    exports: Path
++    recovery: Path
++    legacy_layout: bool
++
++    @property
++    def database(self) -> Path:
++        return self.databases / DATABASE_FILENAME
++
++    def ensure_directories(self) -> None:
++        """Create the directory tree; private to the owning user."""
++        for directory in (
++            self.root,
++            self.databases,
++            self.backups,
++            self.logs,
++            self.exports,
++            self.recovery,
++        ):
++            directory.mkdir(parents=True, exist_ok=True)
++            os.chmod(directory, 0o700)
++
++
++def _configured_root() -> str | None:
++    value = os.environ.get(DATA_DIR_ENV)
++    if value is None:
++        # Fall back to the same .env file the rest of the settings use.
++        from backend.config import Settings
++
++        configured = Settings().paypilot_data_dir
++        value = str(configured) if configured is not None else None
++    if value is None or not value.strip():
++        return None
++    return value.strip()
++
++
++def get_data_paths() -> DataPaths:
++    """Resolve runtime paths from configuration."""
++    configured = _configured_root()
++    if configured is None:
++        root = LEGACY_DATA_DIR
++        return DataPaths(
++            root=root,
++            databases=root,
++            backups=root / "backups",
++            logs=root / "logs",
++            exports=root / "exports",
++            recovery=root / "recovery",
++            legacy_layout=True,
++        )
++
++    root = Path(configured).expanduser()
++    if not root.is_absolute():
++        raise ValueError(f"{DATA_DIR_ENV} must be an absolute path.")
++    return DataPaths(
++        root=root,
++        databases=root / "databases",
++        backups=root / "backups",
++        logs=root / "logs",
++        exports=root / "exports",
++        recovery=root / "recovery",
++        legacy_layout=False,
++    )
++
++
++def resolve_database_path() -> Path:
++    """Return the live database path for the current configuration."""
++    return get_data_paths().database
+diff --git a/docs/DATA-LAYOUT.md b/docs/DATA-LAYOUT.md
+new file mode 100644
+index 0000000..326d402
+--- /dev/null
++++ b/docs/DATA-LAYOUT.md
+@@ -0,0 +1,69 @@
++# Runtime data layout, backup and recovery
++
++PayPilot keeps all operational files under one data directory.
++
++## Choosing the location
++
++Set `PAYPILOT_DATA_DIR` (environment variable or `.env`) to an absolute path:
++
++```
++PAYPILOT_DATA_DIR=/data/paypilot-data
++```
++
++The application creates this tree on startup, readable only by its owner
++(mode `0700`; the database and backups are `0600`):
++
++```
++/data/paypilot-data/
++├── databases/paypilot.sqlite3   live database
++├── backups/                     verified, timestamped backups
++├── logs/                        reserved for application logs
++├── exports/                     reserved for exports
++└── recovery/                    restored copies for inspection
++```
++
++If `PAYPILOT_DATA_DIR` is unset, PayPilot uses the legacy in-repository
++`data/paypilot.sqlite3` (git-ignored), so existing setups keep working.
++A relative `PAYPILOT_DATA_DIR` is rejected.
++
++## Moving an existing database
++
++Stop the application, then **copy** (do not move) the database, and keep the
++original until you have confirmed the app works from the new location:
++
++```
++mkdir -p /data/paypilot-data/databases
++cp -p data/paypilot.sqlite3 /data/paypilot-data/databases/paypilot.sqlite3
++chmod 700 /data/paypilot-data /data/paypilot-data/databases
++chmod 600 /data/paypilot-data/databases/paypilot.sqlite3
++```
++
++## Backup
++
++```
++python scripts/backup_db.py
++```
++
++Uses SQLite's online backup API, so it is safe while the app is running. The
++copy is integrity-checked before the command reports success, and a failed
++copy is deleted rather than left behind.
++
++## Restore (always to a new file)
++
++```
++python scripts/restore_db.py /data/paypilot-data/backups/<file>.sqlite3
++```
++
++The backup is integrity-checked and copied into `recovery/`. The script
++refuses to overwrite any existing file and refuses to target the live
++database. To put a restored copy into service: stop the app, move the live
++database aside, then move the restored file into
++`databases/paypilot.sqlite3`.
++
++## Known limitations
++
++- Backups are manual. Schedule `scripts/backup_db.py` yourself (for example
++  with cron) and copy backups off the machine.
++- Backups are not encrypted. They contain password hashes and investigation
++  history; protect the directory accordingly.
++- `logs/` and `exports/` are created but not yet written to by the app.
+diff --git a/scripts/backup_db.py b/scripts/backup_db.py
+new file mode 100644
+index 0000000..cf5c474
+--- /dev/null
++++ b/scripts/backup_db.py
+@@ -0,0 +1,21 @@
++"""Create a verified backup of the PayPilot database."""
++
++import sys
++from pathlib import Path
++
++PROJECT_ROOT = Path(__file__).resolve().parent.parent
++sys.path.insert(0, str(PROJECT_ROOT))
++
++from backend.data_tools import DataToolError, create_backup
++
++
++def main() -> None:
++    try:
++        backup = create_backup()
++    except DataToolError as exc:
++        raise SystemExit(f"Backup failed: {exc}") from exc
++    print(f"Backup written and verified: {backup}")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/restore_db.py b/scripts/restore_db.py
+new file mode 100644
+index 0000000..811baba
+--- /dev/null
++++ b/scripts/restore_db.py
+@@ -0,0 +1,32 @@
++"""Restore a PayPilot backup to a NEW file for inspection.
++
++Usage: python scripts/restore_db.py BACKUP_FILE [TARGET_FILE]
++
++The live database is never overwritten. Without TARGET_FILE the copy is
++written to the recovery directory. To put a restored copy into service, stop
++the application and move the file into place yourself.
++"""
++
++import sys
++from pathlib import Path
++
++PROJECT_ROOT = Path(__file__).resolve().parent.parent
++sys.path.insert(0, str(PROJECT_ROOT))
++
++from backend.data_tools import DataToolError, restore_backup
++
++
++def main() -> None:
++    args = sys.argv[1:]
++    if not 1 <= len(args) <= 2:
++        raise SystemExit(__doc__)
++    target = Path(args[1]) if len(args) == 2 else None
++    try:
++        restored = restore_backup(Path(args[0]), target)
++    except DataToolError as exc:
++        raise SystemExit(f"Restore failed: {exc}") from exc
++    print(f"Restored and verified: {restored}")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tests/test_data_paths.py b/tests/test_data_paths.py
+new file mode 100644
+index 0000000..87233e7
+--- /dev/null
++++ b/tests/test_data_paths.py
+@@ -0,0 +1,78 @@
++"""Tests for runtime data location resolution."""
++
++import os
++import stat
++
++import pytest
++
++from backend import paths
++from backend.auth import AuthRepository
++from backend.database import InvestigationRepository, ReconciliationRepository
++
++
++@pytest.fixture(autouse=True)
++def _no_env_file(monkeypatch, tmp_path):
++    # Run from an empty directory so a developer's real .env is never read.
++    monkeypatch.chdir(tmp_path)
++    monkeypatch.delenv(paths.DATA_DIR_ENV, raising=False)
++
++
++def test_default_is_legacy_in_repo_layout():
++    result = paths.get_data_paths()
++    assert result.legacy_layout is True
++    assert result.database == paths.LEGACY_DATA_DIR / "paypilot.sqlite3"
++
++
++def test_env_override_uses_databases_subdirectory(monkeypatch, tmp_path):
++    monkeypatch.setenv(paths.DATA_DIR_ENV, str(tmp_path / "pp"))
++    result = paths.get_data_paths()
++    assert result.legacy_layout is False
++    assert result.database == tmp_path / "pp" / "databases" / "paypilot.sqlite3"
++    assert result.backups == tmp_path / "pp" / "backups"
++    assert result.recovery == tmp_path / "pp" / "recovery"
++
++
++def test_relative_data_dir_is_rejected(monkeypatch):
++    monkeypatch.setenv(paths.DATA_DIR_ENV, "relative/dir")
++    with pytest.raises(ValueError, match="absolute"):
++        paths.get_data_paths()
++
++
++def test_blank_data_dir_falls_back_to_legacy(monkeypatch):
++    monkeypatch.setenv(paths.DATA_DIR_ENV, "   ")
++    assert paths.get_data_paths().legacy_layout is True
++
++
++def test_dotenv_file_is_honoured(tmp_path):
++    (tmp_path / ".env").write_text(f"PAYPILOT_DATA_DIR={tmp_path}/fromenv\n")
++    result = paths.get_data_paths()
++    assert result.root == tmp_path / "fromenv"
++
++
++def test_ensure_directories_creates_private_tree(monkeypatch, tmp_path):
++    monkeypatch.setenv(paths.DATA_DIR_ENV, str(tmp_path / "pp"))
++    result = paths.get_data_paths()
++    result.ensure_directories()
++    for directory in (
++        result.databases,
++        result.backups,
++        result.logs,
++        result.exports,
++        result.recovery,
++    ):
++        assert directory.is_dir()
++        assert stat.S_IMODE(os.stat(directory).st_mode) == 0o700
++
++
++def test_repositories_default_to_configured_location(monkeypatch, tmp_path):
++    monkeypatch.setenv(paths.DATA_DIR_ENV, str(tmp_path / "pp"))
++    expected = tmp_path / "pp" / "databases" / "paypilot.sqlite3"
++    assert InvestigationRepository().database_path == expected
++    assert ReconciliationRepository().database_path == expected
++    assert AuthRepository().database_path == expected
++
++
++def test_explicit_path_still_wins(monkeypatch, tmp_path):
++    monkeypatch.setenv(paths.DATA_DIR_ENV, str(tmp_path / "pp"))
++    explicit = tmp_path / "explicit.sqlite3"
++    assert InvestigationRepository(explicit).database_path == explicit
+diff --git a/tests/test_data_tools.py b/tests/test_data_tools.py
+new file mode 100644
+index 0000000..e22b249
+--- /dev/null
++++ b/tests/test_data_tools.py
+@@ -0,0 +1,75 @@
++"""Tests for backup and restore safety."""
++
++import sqlite3
++import stat
++
++import pytest
++
++from backend import paths
++from backend.data_tools import DataToolError, create_backup, restore_backup
++
++
++@pytest.fixture
++def live(monkeypatch, tmp_path):
++    monkeypatch.chdir(tmp_path)
++    monkeypatch.setenv(paths.DATA_DIR_ENV, str(tmp_path / "pp"))
++    paths.get_data_paths().ensure_directories()
++    database = paths.get_data_paths().database
++    with sqlite3.connect(database) as connection:
++        connection.execute("CREATE TABLE t (v TEXT)")
++        connection.execute("INSERT INTO t VALUES ('keep-me')")
++    return database
++
++
++def _rows(path):
++    with sqlite3.connect(path) as connection:
++        return connection.execute("SELECT v FROM t").fetchall()
++
++
++def test_backup_is_verified_private_and_complete(live):
++    backup = create_backup()
++    assert backup.parent == paths.get_data_paths().backups
++    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
++    assert _rows(backup) == [("keep-me",)]
++
++
++def test_backup_of_missing_database_fails(monkeypatch, tmp_path):
++    monkeypatch.chdir(tmp_path)
++    monkeypatch.setenv(paths.DATA_DIR_ENV, str(tmp_path / "empty"))
++    with pytest.raises(DataToolError, match="not found"):
++        create_backup()
++
++
++def test_restore_writes_new_verified_copy_in_recovery(live):
++    backup = create_backup()
++    restored = restore_backup(backup)
++    assert restored.parent == paths.get_data_paths().recovery
++    assert _rows(restored) == [("keep-me",)]
++
++
++def test_restore_refuses_live_database(live):
++    backup = create_backup()
++    with pytest.raises(DataToolError, match="live database"):
++        restore_backup(backup, target=live)
++
++
++def test_restore_refuses_to_overwrite_existing_file(live, tmp_path):
++    backup = create_backup()
++    existing = tmp_path / "existing.sqlite3"
++    existing.write_text("precious")
++    with pytest.raises(DataToolError, match="overwrite"):
++        restore_backup(backup, target=existing)
++    assert existing.read_text() == "precious"
++
++
++def test_restore_rejects_corrupt_backup(live, tmp_path):
++    bad = tmp_path / "bad.sqlite3"
++    bad.write_bytes(b"this is not a database" * 100)
++    with pytest.raises(DataToolError):
++        restore_backup(bad)
++    assert not list(paths.get_data_paths().recovery.glob("restored-*"))
++
++
++def test_restore_rejects_missing_backup(live, tmp_path):
++    with pytest.raises(DataToolError, match="Not a file"):
++        restore_backup(tmp_path / "nope.sqlite3")

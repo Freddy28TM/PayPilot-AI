@@ -1,0 +1,1557 @@
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..309b6cf
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,11 @@
++# Copy to .env and fill in locally. Never commit .env.
++# PayPilot AI is restricted to the PayPal Sandbox.
++PAYPAL_ENVIRONMENT=sandbox
++PAYPAL_CLIENT_ID=
++PAYPAL_CLIENT_SECRET=
++
++# Optional: AI explanation providers (deterministic fallback is used if unset).
++GEMINI_API_KEY=
++GEMINI_MODEL=gemini-2.5-flash
++OPENROUTER_API_KEY=
++OPENROUTER_MODEL=openrouter/free
+diff --git a/LICENSE b/LICENSE
+new file mode 100644
+index 0000000..c42c89c
+--- /dev/null
++++ b/LICENSE
+@@ -0,0 +1,201 @@
++                                 Apache License
++                           Version 2.0, January 2004
++                        http://www.apache.org/licenses/
++
++   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
++
++   1. Definitions.
++
++      "License" shall mean the terms and conditions for use, reproduction,
++      and distribution as defined by Sections 1 through 9 of this document.
++
++      "Licensor" shall mean the copyright owner or entity authorized by
++      the copyright owner that is granting the License.
++
++      "Legal Entity" shall mean the union of the acting entity and all
++      other entities that control, are controlled by, or are under common
++      control with that entity. For the purposes of this definition,
++      "control" means (i) the power, direct or indirect, to cause the
++      direction or management of such entity, whether by contract or
++      otherwise, or (ii) ownership of fifty percent (50%) or more of the
++      outstanding shares, or (iii) beneficial ownership of such entity.
++
++      "You" (or "Your") shall mean an individual or Legal Entity
++      exercising permissions granted by this License.
++
++      "Source" form shall mean the preferred form for making modifications,
++      including but not limited to software source code, documentation
++      source, and configuration files.
++
++      "Object" form shall mean any form resulting from mechanical
++      transformation or translation of a Source form, including but
++      not limited to compiled object code, generated documentation,
++      and conversions to other media types.
++
++      "Work" shall mean the work of authorship, whether in Source or
++      Object form, made available under the License, as indicated by a
++      copyright notice that is included in or attached to the work
++      (an example is provided in the Appendix below).
++
++      "Derivative Works" shall mean any work, whether in Source or Object
++      form, that is based on (or derived from) the Work and for which the
++      editorial revisions, annotations, elaborations, or other modifications
++      represent, as a whole, an original work of authorship. For the purposes
++      of this License, Derivative Works shall not include works that remain
++      separable from, or merely link (or bind by name) to the interfaces of,
++      the Work and Derivative Works thereof.
++
++      "Contribution" shall mean any work of authorship, including
++      the original version of the Work and any modifications or additions
++      to that Work or Derivative Works thereof, that is intentionally
++      submitted to Licensor for inclusion in the Work by the copyright owner
++      or by an individual or Legal Entity authorized to submit on behalf of
++      the copyright owner. For the purposes of this definition, "submitted"
++      means any form of electronic, verbal, or written communication sent
++      to the Licensor or its representatives, including but not limited to
++      communication on electronic mailing lists, source code control systems,
++      and issue tracking systems that are managed by, or on behalf of, the
++      Licensor for the purpose of discussing and improving the Work, but
++      excluding communication that is conspicuously marked or otherwise
++      designated in writing by the copyright owner as "Not a Contribution."
++
++      "Contributor" shall mean Licensor and any individual or Legal Entity
++      on behalf of whom a Contribution has been received by Licensor and
++      subsequently incorporated within the Work.
++
++   2. Grant of Copyright License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      copyright license to reproduce, prepare Derivative Works of,
++      publicly display, publicly perform, sublicense, and distribute the
++      Work and such Derivative Works in Source or Object form.
++
++   3. Grant of Patent License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      (except as stated in this section) patent license to make, have made,
++      use, offer to sell, sell, import, and otherwise transfer the Work,
++      where such license applies only to those patent claims licensable
++      by such Contributor that are necessarily infringed by their
++      Contribution(s) alone or by combination of their Contribution(s)
++      with the Work to which such Contribution(s) was submitted. If You
++      institute patent litigation against any entity (including a
++      cross-claim or counterclaim in a lawsuit) alleging that the Work
++      or a Contribution incorporated within the Work constitutes direct
++      or contributory patent infringement, then any patent licenses
++      granted to You under this License for that Work shall terminate
++      as of the date such litigation is filed.
++
++   4. Redistribution. You may reproduce and distribute copies of the
++      Work or Derivative Works thereof in any medium, with or without
++      modifications, and in Source or Object form, provided that You
++      meet the following conditions:
++
++      (a) You must give any other recipients of the Work or
++          Derivative Works a copy of this License; and
++
++      (b) You must cause any modified files to carry prominent notices
++          stating that You changed the files; and
++
++      (c) You must retain, in the Source form of any Derivative Works
++          that You distribute, all copyright, patent, trademark, and
++          attribution notices from the Source form of the Work,
++          excluding those notices that do not pertain to any part of
++          the Derivative Works; and
++
++      (d) If the Work includes a "NOTICE" text file as part of its
++          distribution, then any Derivative Works that You distribute must
++          include a readable copy of the attribution notices contained
++          within such NOTICE file, excluding those notices that do not
++          pertain to any part of the Derivative Works, in at least one
++          of the following places: within a NOTICE text file distributed
++          as part of the Derivative Works; within the Source form or
++          documentation, if provided along with the Derivative Works; or,
++          within a display generated by the Derivative Works, if and
++          wherever such third-party notices normally appear. The contents
++          of the NOTICE file are for informational purposes only and
++          do not modify the License. You may add Your own attribution
++          notices within Derivative Works that You distribute, alongside
++          or as an addendum to the NOTICE text from the Work, provided
++          that such additional attribution notices cannot be construed
++          as modifying the License.
++
++      You may add Your own copyright statement to Your modifications and
++      may provide additional or different license terms and conditions
++      for use, reproduction, or distribution of Your modifications, or
++      for any such Derivative Works as a whole, provided Your use,
++      reproduction, and distribution of the Work otherwise complies with
++      the conditions stated in this License.
++
++   5. Submission of Contributions. Unless You explicitly state otherwise,
++      any Contribution intentionally submitted for inclusion in the Work
++      by You to the Licensor shall be under the terms and conditions of
++      this License, without any additional terms or conditions.
++      Notwithstanding the above, nothing herein shall supersede or modify
++      the terms of any separate license agreement you may have executed
++      with Licensor regarding such Contributions.
++
++   6. Trademarks. This License does not grant permission to use the trade
++      names, trademarks, service marks, or product names of the Licensor,
++      except as required for reasonable and customary use in describing the
++      origin of the Work and reproducing the content of the NOTICE file.
++
++   7. Disclaimer of Warranty. Unless required by applicable law or
++      agreed to in writing, Licensor provides the Work (and each
++      Contributor provides its Contributions) on an "AS IS" BASIS,
++      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
++      implied, including, without limitation, any warranties or conditions
++      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
++      PARTICULAR PURPOSE. You are solely responsible for determining the
++      appropriateness of using or redistributing the Work and assume any
++      risks associated with Your exercise of permissions under this License.
++
++   8. Limitation of Liability. In no event and under no legal theory,
++      whether in tort (including negligence), contract, or otherwise,
++      unless required by applicable law (such as deliberate and grossly
++      negligent acts) or agreed to in writing, shall any Contributor be
++      liable to You for damages, including any direct, indirect, special,
++      incidental, or consequential damages of any character arising as a
++      result of this License or out of the use or inability to use the
++      Work (including but not limited to damages for loss of goodwill,
++      work stoppage, computer failure or malfunction, or any and all
++      other commercial damages or losses), even if such Contributor
++      has been advised of the possibility of such damages.
++
++   9. Accepting Warranty or Additional Liability. While redistributing
++      the Work or Derivative Works thereof, You may choose to offer,
++      and charge a fee for, acceptance of support, warranty, indemnity,
++      or other liability obligations and/or rights consistent with this
++      License. However, in accepting such obligations, You may act only
++      on Your own behalf and on Your sole responsibility, not on behalf
++      of any other Contributor, and only if You agree to indemnify,
++      defend, and hold each Contributor harmless for any liability
++      incurred by, or claims asserted against, such Contributor by reason
++      of your accepting any such warranty or additional liability.
++
++   END OF TERMS AND CONDITIONS
++
++   APPENDIX: How to apply the Apache License to your work.
++
++      To apply the Apache License to your work, attach the following
++      boilerplate notice, with the fields enclosed by brackets "[]"
++      replaced with your own identifying information. (Don't include
++      the brackets!)  The text should be enclosed in the appropriate
++      comment syntax for the file format. We also recommend that a
++      file or class name and description of purpose be included on the
++      same "printed page" as the copyright notice for easier
++      identification within third-party archives.
++
++   Copyright 2026 Fredrick
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++   you may not use this file except in compliance with the License.
++   You may obtain a copy of the License at
++
++       http://www.apache.org/licenses/LICENSE-2.0
++
++   Unless required by applicable law or agreed to in writing, software
++   distributed under the License is distributed on an "AS IS" BASIS,
++   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++   See the License for the specific language governing permissions and
++   limitations under the License.
+diff --git a/NOTICE b/NOTICE
+new file mode 100644
+index 0000000..6066dcb
+--- /dev/null
++++ b/NOTICE
+@@ -0,0 +1,4 @@
++PayPilot AI
++Copyright 2026 Fredrick
++
++This product is licensed under the Apache License, Version 2.0.
+diff --git a/README.md b/README.md
+index a3c3092..77b570e 100644
+--- a/README.md
++++ b/README.md
+@@ -36,7 +36,9 @@ uvicorn backend.main:app --reload
+ Before starting the server, edit .env locally and add your PayPal
+ Developer Sandbox credentials. Configure an AI provider key if you want
+ AI-generated explanations. Never commit .env or share its secrets.
+-Open http://127.0.0.1:8000/ for the interface.
++Open http://127.0.0.1:8000/ for the interface. On first run you are sent to
++a setup page to create the owner account (username plus a password of at
++least 12 characters); afterwards you sign in with it.
+ Open http://127.0.0.1:8000/health to check the API.
+ PayPilot AI is restricted to PayPal Sandbox during setup. Use Sandbox
+ credentials and test data only.
+@@ -45,8 +47,13 @@ credentials and test data only.
+ 
+ | Method | Endpoint | Purpose |
+ |---|---|---|
+-| GET | `/` | Serves the web interface |
++| GET | `/` | Serves the web interface (redirects to `/login` when signed out) |
++| GET | `/login` | Serves the sign-in / first-time setup page |
+ | GET | `/health` | Checks API availability |
++| GET | `/api/auth/status` | Reports whether setup is required and whether the caller is signed in |
++| POST | `/api/auth/setup` | Creates the first owner account (only while none exists) and signs in |
++| POST | `/api/auth/login` | Signs in with a username and password |
++| POST | `/api/auth/logout` | Revokes the current session (requires CSRF token) |
+ | GET | `/api/paypal/orders/{order_id}` | Retrieves a PayPal Sandbox order |
+ | GET | `/api/paypal/orders/{order_id}/investigation` | Returns selected evidence, deterministic assessments, and an explanation |
+ | POST | `/api/reconciliation` | Compares uploaded CSV records with PayPal Sandbox order evidence and saves the run |
+@@ -55,7 +62,7 @@ credentials and test data only.
+ | GET | `/api/analytics/summary` | Summarizes all saved reconciliation runs, status counts, record-match rate, record-count consistency, and risk-signal history availability |
+ | GET | `/api/analytics/trends?limit=30` | Returns daily reconciliation aggregates; `limit` is 1–365 and defaults to 30 |
+ 
+-Investigation and reconciliation endpoints are read-only. Reconciliation history
++All `/api/*` routes except `/api/auth/*` require a signed-in session. Investigation and reconciliation endpoints are read-only toward PayPal. Reconciliation history
+ lets you review saved comparisons without repeating PayPal lookups. The default
+ database is stored at `data/paypilot.sqlite3`; tests use temporary databases.
+ 
+@@ -110,14 +117,23 @@ production-ready.
+ PayPilot AI is a local development prototype, not a production payment
+ operations service.
+ 
+-- The application currently has no application-level login or authorization
+-  protecting its API routes. Do not expose it to the public internet or an
+-  untrusted network.
++- **Authentication.** All data routes require a signed-in session. Passwords
++  are hashed with scrypt; session tokens and CSRF tokens are stored only as
++  SHA-256 hashes; the session cookie is `HttpOnly` and `SameSite=Strict`
++  (and `Secure` over HTTPS); sessions expire after 8 hours; the state-changing
++  reconciliation upload and logout require a per-page-load CSRF token; failed
++  sign-ins are audited and throttled (5 failures per username and client
++  address per 5 minutes, held in memory). Only one account (the owner) can be
++  created through the interface; there is no role-based authorization,
++  password reset, multi-factor authentication, or user management yet.
++- First-time setup is open to whoever reaches the server first. Complete it
++  yourself before exposing the app to anyone else, and do not expose it to the
++  public internet or an untrusted network without TLS and further review.
+ - Use PayPal Sandbox credentials and synthetic test data only. The Sandbox
+   configuration check is not a substitute for a production security review.
+ - Keep `.env` local and never commit or share API credentials.
+ - Before any production deployment, implement and test appropriate
+-  authentication, role-based authorization, secret management, secure
++  role-based authorization, multi-factor authentication, secret management, secure
+   deployment configuration, audit logging, and operational monitoring.
+ - Review privacy, data-retention, backup, and recovery requirements before
+   storing real customer or payment-related information.
+@@ -147,3 +163,7 @@ node --test tests/frontend_history.test.cjs
+ ```
+ 
+ The frontend tests use Node.js's built-in test runner; npm is not required.
++
++## License
++
++PayPilot AI is released under the [Apache License 2.0](LICENSE).
+diff --git a/backend/auth.py b/backend/auth.py
+index f86fd51..cb8e4f4 100644
+--- a/backend/auth.py
++++ b/backend/auth.py
+@@ -102,6 +102,17 @@ def _verify_password(password: str, encoded: str) -> bool:
+         return False
+ 
+ 
++_DUMMY_HASH: str | None = None
++
++
++def _dummy_password_hash() -> str:
++    """Return a valid hash used to equalize timing for unknown accounts."""
++    global _DUMMY_HASH
++    if _DUMMY_HASH is None:
++        _DUMMY_HASH = _hash_password(secrets.token_urlsafe(24))
++    return _DUMMY_HASH
++
++
+ class AuthRepository:
+     """Store user accounts, hashed sessions, and security audit events."""
+ 
+@@ -384,6 +395,42 @@ class AuthRepository:
+ 
+             return user_id
+ 
++    def has_owner(self) -> bool:
++        """Report whether the initial owner account has been created."""
++        with self._connection() as connection:
++            row = connection.execute(
++                "SELECT 1 FROM auth_users WHERE role = 'owner' LIMIT 1"
++            ).fetchone()
++        return row is not None
++
++    def authenticate(self, username: str, password: str) -> dict | None:
++        """Verify credentials, audit the attempt, and return the active user.
++
++        Unknown, inactive, and wrong-password attempts are indistinguishable
++        to the caller, and a password hash is always computed to reduce
++        timing differences between them.
++        """
++        if (
++            not isinstance(username, str)
++            or not isinstance(password, str)
++            or not 1 <= len(username) <= 64
++        ):
++            return None
++
++        user = self.get_user_for_login(username)
++        encoded = user["password_hash"] if user else _dummy_password_hash()
++        password_ok = _verify_password(password, encoded)
++        succeeded = bool(user and user["is_active"] == 1 and password_ok)
++
++        self.record_login(
++            username.strip(),
++            succeeded,
++            user["id"] if user else None,
++        )
++        if not succeeded or user is None:
++            return None
++        return {"id": user["id"], "username": user["username"], "role": user["role"]}
++
+     def rotate_csrf_token(self, session_id: int) -> str | None:
+         """Replace a valid session's CSRF secret and return it once."""
+         if isinstance(session_id, bool) or not isinstance(session_id, int):
+diff --git a/backend/main.py b/backend/main.py
+index df4a2d8..533069b 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -2,12 +2,22 @@
+ 
+ import json
+ import sqlite3
++import threading
++import time
+ from contextlib import asynccontextmanager
+ from pathlib import Path as FilePath
+ from typing import Annotated
+ 
+-from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
+-from fastapi.responses import FileResponse
++from fastapi import (
++    Depends,
++    FastAPI,
++    HTTPException,
++    Path,
++    Query,
++    Request,
++    Response,
++)
++from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+ from pydantic import BaseModel, ConfigDict, ValidationError
+ 
+ from backend.analytics import ReconciliationAnalytics
+@@ -51,7 +61,6 @@ def get_paypal_client(request: Request) -> PayPalClient:
+     return request.app.state.paypal_client
+ 
+ 
+-
+ def get_gemini_explainer(request: Request) -> GeminiExplainer:
+     """Return the application-scoped Gemini explainer."""
+     return request.app.state.gemini_explainer
+@@ -70,6 +79,114 @@ def get_auth_repository() -> AuthRepository:
+     return repository
+ 
+ 
++SESSION_COOKIE = "paypilot_session"
++SESSION_TTL_HOURS = 8
++CSRF_HEADER = "X-CSRF-Token"
++CSRF_PLACEHOLDER = "__CSRF_TOKEN__"
++
++
++class _LoginThrottle:
++    """Small in-memory limiter for repeated failed sign-in attempts."""
++
++    def __init__(self, max_failures: int = 5, window_seconds: int = 300):
++        self.max_failures = max_failures
++        self.window_seconds = window_seconds
++        self._failures: dict[tuple[str, str], list[float]] = {}
++        self._lock = threading.Lock()
++
++    def _recent(self, key: tuple[str, str], now: float) -> list[float]:
++        recent = [
++            t for t in self._failures.get(key, [])
++            if now - t < self.window_seconds
++        ]
++        if recent:
++            self._failures[key] = recent
++        else:
++            self._failures.pop(key, None)
++        return recent
++
++    def blocked(self, key: tuple[str, str]) -> bool:
++        with self._lock:
++            return len(self._recent(key, time.monotonic())) >= self.max_failures
++
++    def record_failure(self, key: tuple[str, str]) -> None:
++        with self._lock:
++            now = time.monotonic()
++            recent = self._recent(key, now)
++            recent.append(now)
++            self._failures[key] = recent
++
++    def reset(self, key: tuple[str, str]) -> None:
++        with self._lock:
++            self._failures.pop(key, None)
++
++
++login_throttle = _LoginThrottle()
++
++
++class Credentials(BaseModel):
++    """Strict JSON request for sign-in and first-owner setup."""
++
++    model_config = ConfigDict(extra="forbid", strict=True)
++
++    username: str
++    password: str
++
++
++def _current_session(request: Request, auth: AuthRepository) -> dict | None:
++    token = request.cookies.get(SESSION_COOKIE)
++    return auth.get_session(token) if token else None
++
++
++def require_user(
++    request: Request,
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict:
++    """Require a valid signed-in session for the request."""
++    try:
++        session = _current_session(request, auth)
++    except (sqlite3.Error, OSError) as exc:
++        raise HTTPException(
++            status_code=503,
++            detail="Authentication services are temporarily unavailable.",
++        ) from exc
++    if session is None:
++        raise HTTPException(
++            status_code=401,
++            detail="Authentication is required.",
++        )
++    return session
++
++
++def require_csrf_user(
++    request: Request,
++    session: Annotated[dict, Depends(require_user)],
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict:
++    """Require a signed-in session plus a valid CSRF token header."""
++    token = request.headers.get(CSRF_HEADER, "")
++    if not auth.validate_csrf(session["session_id"], token):
++        raise HTTPException(
++            status_code=403,
++            detail="The CSRF token is missing or invalid. Reload the page.",
++        )
++    return session
++
++
++def _set_session_cookie(
++    request: Request, response: Response, token: str
++) -> None:
++    response.set_cookie(
++        SESSION_COOKIE,
++        token,
++        max_age=SESSION_TTL_HOURS * 3600,
++        httponly=True,
++        samesite="strict",
++        secure=request.url.scheme == "https",
++        path="/",
++    )
++
++
+ def get_investigation_repository() -> InvestigationRepository:
+     """Create and initialize the local investigation repository."""
+     repository = InvestigationRepository()
+@@ -104,15 +221,156 @@ class ReconciliationRequest(BaseModel):
+     csv_text: str
+ 
+ 
++_FRONTEND_DIR = FilePath(__file__).resolve().parent.parent / "frontend"
++
++
+ @app.get("/", include_in_schema=False)
+-def serve_frontend() -> FileResponse:
+-    """Serve the PayPilot AI investigation interface."""
+-    frontend_path = (
+-        FilePath(__file__).resolve().parent.parent
+-        / "frontend"
+-        / "index.html"
++def serve_frontend(
++    request: Request,
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++):
++    """Serve the interface to signed-in users; others go to the login page."""
++    session = _current_session(request, auth)
++    if session is None:
++        return RedirectResponse("/login", status_code=303)
++
++    # Each page load receives a fresh CSRF token bound to this session.
++    csrf_token = auth.rotate_csrf_token(session["session_id"])
++    if csrf_token is None:
++        return RedirectResponse("/login", status_code=303)
++
++    html = (_FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
++    return HTMLResponse(
++        html.replace(CSRF_PLACEHOLDER, csrf_token),
++        headers={"Cache-Control": "no-store"},
++    )
++
++
++@app.get("/login", include_in_schema=False)
++def serve_login() -> FileResponse:
++    """Serve the sign-in and first-owner setup page."""
++    return FileResponse(
++        _FRONTEND_DIR / "login.html",
++        headers={"Cache-Control": "no-store"},
++    )
++
++
++@app.get("/api/auth/status")
++def auth_status(
++    request: Request,
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict[str, object]:
++    """Report whether setup is needed and whether the caller is signed in."""
++    try:
++        session = _current_session(request, auth)
++        setup_required = not auth.has_owner()
++    except (sqlite3.Error, OSError) as exc:
++        raise HTTPException(
++            status_code=503,
++            detail="Authentication services are temporarily unavailable.",
++        ) from exc
++    return {
++        "setup_required": setup_required,
++        "authenticated": session is not None,
++        "username": session["username"] if session else None,
++        "role": session["role"] if session else None,
++    }
++
++
++def _start_session(
++    request: Request,
++    response: Response,
++    auth: AuthRepository,
++    user_id: int,
++) -> None:
++    token, _csrf, _expires = auth.create_session(
++        user_id, ttl_hours=SESSION_TTL_HOURS
+     )
+-    return FileResponse(frontend_path)
++    _set_session_cookie(request, response, token)
++
++
++@app.post("/api/auth/setup")
++def auth_setup(
++    credentials: Credentials,
++    request: Request,
++    response: Response,
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict[str, object]:
++    """Create the first owner account (only while none exists) and sign in."""
++    try:
++        user_id = auth.create_initial_owner(
++            credentials.username, credentials.password
++        )
++    except ValueError as exc:
++        if "already exists" in str(exc):
++            raise HTTPException(
++                status_code=409,
++                detail="Setup has already been completed. Sign in instead.",
++            ) from exc
++        raise HTTPException(status_code=422, detail=str(exc)) from exc
++    except sqlite3.IntegrityError as exc:
++        raise HTTPException(
++            status_code=409,
++            detail="Setup has already been completed. Sign in instead.",
++        ) from exc
++    except (sqlite3.Error, OSError) as exc:
++        raise HTTPException(
++            status_code=503,
++            detail="Authentication services are temporarily unavailable.",
++        ) from exc
++
++    _start_session(request, response, auth, user_id)
++    return {"username": credentials.username.strip(), "role": "owner"}
++
++
++@app.post("/api/auth/login")
++def auth_login(
++    credentials: Credentials,
++    request: Request,
++    response: Response,
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict[str, object]:
++    """Sign in with a username and password."""
++    client_host = request.client.host if request.client else "unknown"
++    key = (credentials.username.strip().lower()[:64], client_host)
++
++    if login_throttle.blocked(key):
++        raise HTTPException(
++            status_code=429,
++            detail="Too many failed sign-in attempts. Try again in a few minutes.",
++        )
++
++    try:
++        user = auth.authenticate(credentials.username, credentials.password)
++        if user is None:
++            login_throttle.record_failure(key)
++            raise HTTPException(
++                status_code=401,
++                detail="Invalid username or password.",
++            )
++        _start_session(request, response, auth, user["id"])
++    except (sqlite3.Error, OSError) as exc:
++        raise HTTPException(
++            status_code=503,
++            detail="Authentication services are temporarily unavailable.",
++        ) from exc
++
++    login_throttle.reset(key)
++    return {"username": user["username"], "role": user["role"]}
++
++
++@app.post("/api/auth/logout")
++def auth_logout(
++    request: Request,
++    response: Response,
++    _session: Annotated[dict, Depends(require_csrf_user)],
++    auth: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict[str, bool]:
++    """Revoke the current session and clear its cookie."""
++    token = request.cookies.get(SESSION_COOKIE, "")
++    auth.revoke_session(token)
++    response.delete_cookie(SESSION_COOKIE, path="/")
++    return {"signed_out": True}
+ 
+ 
+ @app.get("/health")
+@@ -121,7 +379,7 @@ def health_check() -> dict[str, str]:
+     return {"status": "ok", "environment": "sandbox"}
+ 
+ 
+-@app.get("/api/investigations")
++@app.get("/api/investigations", dependencies=[Depends(require_user)])
+ def list_investigation_history(
+     repository: Annotated[
+         InvestigationRepository, Depends(get_investigation_repository)
+@@ -143,7 +401,7 @@ def list_investigation_history(
+     }
+ 
+ 
+-@app.post("/api/reconciliation")
++@app.post("/api/reconciliation", dependencies=[Depends(require_csrf_user)])
+ async def reconcile_merchant_csv(
+     request: Request,
+     paypal: Annotated[PayPalClient, Depends(get_paypal_client)],
+@@ -231,7 +489,7 @@ async def reconcile_merchant_csv(
+     return result
+ 
+ 
+-@app.get("/api/reconciliation/runs")
++@app.get("/api/reconciliation/runs", dependencies=[Depends(require_user)])
+ def list_reconciliation_runs(
+     repository: Annotated[
+         ReconciliationRepository, Depends(get_reconciliation_repository)
+@@ -250,7 +508,7 @@ def list_reconciliation_runs(
+     return {"runs": runs, "count": len(runs)}
+ 
+ 
+-@app.get("/api/reconciliation/runs/{run_id}")
++@app.get("/api/reconciliation/runs/{run_id}", dependencies=[Depends(require_user)])
+ def retrieve_reconciliation_run(
+     run_id: Annotated[int, Path(ge=1)],
+     repository: Annotated[
+@@ -275,7 +533,7 @@ def retrieve_reconciliation_run(
+     return run
+ 
+ 
+-@app.get("/api/analytics/summary")
++@app.get("/api/analytics/summary", dependencies=[Depends(require_user)])
+ def get_analytics_summary(
+     repository: Annotated[
+         ReconciliationRepository, Depends(get_reconciliation_repository)
+@@ -291,7 +549,7 @@ def get_analytics_summary(
+         ) from exc
+ 
+ 
+-@app.get("/api/analytics/trends")
++@app.get("/api/analytics/trends", dependencies=[Depends(require_user)])
+ def get_analytics_trends(
+     repository: Annotated[
+         ReconciliationRepository, Depends(get_reconciliation_repository)
+@@ -310,7 +568,7 @@ def get_analytics_trends(
+         ) from exc
+ 
+ 
+-@app.get("/api/analytics/investigations")
++@app.get("/api/analytics/investigations", dependencies=[Depends(require_user)])
+ def get_investigation_analytics(
+     repository: Annotated[
+         InvestigationRepository, Depends(get_investigation_repository)
+@@ -328,7 +586,7 @@ def get_investigation_analytics(
+         ) from exc
+ 
+ 
+-@app.get("/api/paypal/orders/{order_id}")
++@app.get("/api/paypal/orders/{order_id}", dependencies=[Depends(require_user)])
+ def retrieve_paypal_order(
+     order_id: Annotated[str, Path(min_length=1, max_length=128)],
+     paypal: Annotated[PayPalClient, Depends(get_paypal_client)],
+@@ -368,7 +626,7 @@ def retrieve_paypal_order(
+     return select_order_evidence(order)
+ 
+ 
+-@app.get("/api/paypal/orders/{order_id}/investigation")
++@app.get("/api/paypal/orders/{order_id}/investigation", dependencies=[Depends(require_user)])
+ def investigate_paypal_order(
+     order_id: Annotated[str, Path(min_length=1, max_length=128)],
+     paypal: Annotated[PayPalClient, Depends(get_paypal_client)],
+@@ -424,7 +682,7 @@ def investigate_paypal_order(
+     capture_assessment = assess_capture_evidence(order)
+     try:
+         explanation = explainer.explain(order, assessment)
+-    except Exception:
++    except Exception:  # noqa: BLE001
+         # AI explanations are optional; deterministic findings remain authoritative.
+         explanation = {
+             "status": "fallback",
+diff --git a/frontend/index.html b/frontend/index.html
+index d198464..fdf4d7e 100644
+--- a/frontend/index.html
++++ b/frontend/index.html
+@@ -4,6 +4,7 @@
+   <meta charset="utf-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1">
+   <meta name="theme-color" content="#101c2d">
++  <meta name="csrf-token" content="__CSRF_TOKEN__">
+   <title>PayPilot AI — Payment Operations</title>
+   <style>
+     :root {
+@@ -184,6 +185,15 @@
+     button:hover { background: #1e46b5; }
+     button:disabled { cursor: wait; opacity: .65; }
+ 
++    .topbar-actions { display: flex; align-items: center; gap: 14px; }
++    .link-button {
++      background: transparent;
++      border: 1px solid rgba(255, 255, 255, .35);
++      padding: 4px 12px;
++      font-size: 13px;
++    }
++    .link-button:hover { background: rgba(255, 255, 255, .12); }
++
+     .message {
+       margin-top: 14px;
+       font-size: 13px;
+@@ -426,7 +436,10 @@
+         <div class="brand-mark" aria-hidden="true">P</div>
+         <span>PayPilot AI</span>
+       </div>
+-      <span class="sandbox">SANDBOX MODE</span>
++      <span class="topbar-actions">
++        <span class="sandbox">SANDBOX MODE</span>
++        <button type="button" id="logout-button" class="link-button">Sign out</button>
++      </span>
+     </div>
+   </header>
+ 
+@@ -660,6 +673,36 @@
+     const message = document.getElementById("message");
+     const results = document.getElementById("results");
+ 
++    // Send the user to the login page when the session is missing or expired.
++    async function apiFetch(...args) {
++      const response = await fetch(...args);
++      if (response && response.status === 401 && typeof window !== "undefined") {
++        window.location.assign("/login");
++      }
++      return response;
++    }
++
++    function csrfToken() {
++      const meta = typeof document.querySelector === "function"
++        ? document.querySelector('meta[name="csrf-token"]')
++        : null;
++      return meta ? meta.getAttribute("content") : "";
++    }
++
++    document.getElementById("logout-button").addEventListener(
++      "click",
++      async () => {
++        try {
++          await fetch("/api/auth/logout", {
++            method: "POST",
++            headers: { "X-CSRF-Token": csrfToken() }
++          });
++        } finally {
++          window.location.assign("/login");
++        }
++      }
++    );
++
+     function setText(id, value) {
+       document.getElementById(id).textContent =
+         value == null || value === "" ? "Not available" : String(value);
+@@ -697,7 +740,7 @@
+     historyMessage.textContent = "Loading investigation history…";
+ 
+     try {
+-      const response = await fetch("/api/investigations?limit=50", {
++      const response = await apiFetch("/api/investigations?limit=50", {
+         method: "GET",
+         headers: { "Accept": "application/json" }
+       });
+@@ -923,7 +966,7 @@
+     setSavedRunsMessage(`Loading saved run ${runId}…`);
+ 
+     try {
+-      const response = await fetch(`/api/reconciliation/runs/${runId}`, {
++      const response = await apiFetch(`/api/reconciliation/runs/${runId}`, {
+         headers: { "Accept": "application/json" }
+       });
+ 
+@@ -991,7 +1034,7 @@
+     setSavedRunsMessage("Loading saved reconciliation runs…");
+ 
+     try {
+-      const response = await fetch("/api/reconciliation/runs?limit=50", {
++      const response = await apiFetch("/api/reconciliation/runs?limit=50", {
+         headers: { "Accept": "application/json" }
+       });
+ 
+@@ -1133,7 +1176,7 @@
+     analyticsMessage.textContent = "Loading saved reconciliation analytics…";
+ 
+     try {
+-      const summaryResponse = await fetch("/api/analytics/summary", {
++      const summaryResponse = await apiFetch("/api/analytics/summary", {
+         method: "GET",
+         headers: { "Accept": "application/json" }
+       });
+@@ -1149,7 +1192,7 @@
+         throw new Error("The analytics summary is unavailable or invalid.");
+       }
+ 
+-      const trendsResponse = await fetch("/api/analytics/trends?limit=30", {
++      const trendsResponse = await apiFetch("/api/analytics/trends?limit=30", {
+         method: "GET",
+         headers: { "Accept": "application/json" }
+       });
+@@ -1267,11 +1310,12 @@
+     try {
+       const csvText = await file.text();
+ 
+-      const response = await fetch("/api/reconciliation", {
++      const response = await apiFetch("/api/reconciliation", {
+         method: "POST",
+         headers: {
+           "Accept": "application/json",
+-          "Content-Type": "application/json"
++          "Content-Type": "application/json",
++          "X-CSRF-Token": csrfToken()
+         },
+         body: JSON.stringify({ csv_text: csvText })
+       });
+@@ -1286,6 +1330,7 @@
+       if (!response.ok) {
+         const safeMessages = {
+           400: "The request was invalid. Check the file and try again.",
++          403: "Your session security token expired. Reload the page and try again.",
+           413: "The CSV exceeds the 1 MB size limit.",
+           422: "The CSV format or its records are invalid. Check the required columns and values.",
+           502: "PayPal could not complete one or more lookups. Try again later.",
+@@ -1383,7 +1428,7 @@
+       setMessage("Retrieving order evidence and preparing the assessment…");
+ 
+       try {
+-        const response = await fetch(
++        const response = await apiFetch(
+           `/api/paypal/orders/${encodeURIComponent(orderId)}/investigation`,
+           {
+             method: "GET",
+diff --git a/frontend/login.html b/frontend/login.html
+new file mode 100644
+index 0000000..9373cfe
+--- /dev/null
++++ b/frontend/login.html
+@@ -0,0 +1,192 @@
++<!doctype html>
++<html lang="en">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <meta name="theme-color" content="#101c2d">
++  <title>Sign in — PayPilot AI</title>
++  <style>
++    :root {
++      color-scheme: light;
++      --ink: #17243a;
++      --muted: #64748b;
++      --line: #e1e7ef;
++      --surface: #ffffff;
++      --canvas: #f4f7fb;
++      --navy: #101c2d;
++      --blue: #2859d6;
++      --red: #b42318;
++    }
++    * { box-sizing: border-box; }
++    body {
++      margin: 0;
++      min-height: 100vh;
++      display: grid;
++      place-items: center;
++      background: var(--canvas);
++      color: var(--ink);
++      font: 15px/1.6 system-ui, -apple-system, BlinkMacSystemFont,
++            "Segoe UI", sans-serif;
++    }
++    button, input { font: inherit; }
++    .card {
++      width: min(420px, calc(100% - 40px));
++      background: var(--surface);
++      border: 1px solid var(--line);
++      border-radius: 14px;
++      padding: 32px;
++      box-shadow: 0 8px 30px rgba(16, 28, 45, .08);
++    }
++    .brand {
++      display: flex;
++      align-items: center;
++      gap: 12px;
++      font-size: 19px;
++      font-weight: 750;
++      letter-spacing: -.4px;
++      margin-bottom: 6px;
++    }
++    .brand-mark {
++      display: grid;
++      place-items: center;
++      width: 30px;
++      height: 30px;
++      border-radius: 8px;
++      background: var(--navy);
++      color: white;
++    }
++    h1 { font-size: 22px; margin: 18px 0 4px; }
++    p { margin: 0 0 18px; color: var(--muted); }
++    label { display: block; font-weight: 600; margin: 14px 0 6px; }
++    input {
++      width: 100%;
++      padding: 10px 12px;
++      border: 1px solid var(--line);
++      border-radius: 8px;
++    }
++    input:focus-visible, button:focus-visible {
++      outline: 3px solid #b7ccff;
++      outline-offset: 1px;
++    }
++    button {
++      width: 100%;
++      margin-top: 22px;
++      padding: 11px 16px;
++      border: 0;
++      border-radius: 8px;
++      background: var(--blue);
++      color: white;
++      font-weight: 650;
++      cursor: pointer;
++    }
++    button:hover { background: #1e46b5; }
++    button:disabled { cursor: wait; opacity: .65; }
++    .message { min-height: 1.5em; margin: 14px 0 0; color: var(--muted); }
++    .message.error { color: var(--red); }
++    .note { font-size: 13px; margin: 18px 0 0; }
++  </style>
++</head>
++<body>
++  <main class="card">
++    <div class="brand"><div class="brand-mark" aria-hidden="true">P</div>PayPilot AI</div>
++    <h1 id="title">Loading…</h1>
++    <p id="subtitle"></p>
++    <form id="auth-form" hidden>
++      <label for="username">Username</label>
++      <input id="username" name="username" autocomplete="username"
++             minlength="3" maxlength="64" required>
++      <label for="password">Password</label>
++      <input id="password" name="password" type="password"
++             autocomplete="current-password" minlength="12" maxlength="1024" required>
++      <button id="submit" type="submit">Continue</button>
++    </form>
++    <div id="message" class="message" role="status"></div>
++    <p class="note">PayPal Sandbox prototype. Use test data only.</p>
++  </main>
++
++  <script>
++    const form = document.getElementById("auth-form");
++    const title = document.getElementById("title");
++    const subtitle = document.getElementById("subtitle");
++    const submit = document.getElementById("submit");
++    const message = document.getElementById("message");
++    const password = document.getElementById("password");
++    let setupRequired = false;
++
++    function show(text, isError) {
++      message.textContent = text;
++      message.className = isError ? "message error" : "message";
++    }
++
++    async function init() {
++      try {
++        const response = await fetch("/api/auth/status", {
++          headers: { "Accept": "application/json" }
++        });
++        const status = await response.json();
++        if (!response.ok) throw new Error();
++        if (status.authenticated) {
++          window.location.replace("/");
++          return;
++        }
++        setupRequired = status.setup_required === true;
++        if (setupRequired) {
++          title.textContent = "Create the owner account";
++          subtitle.textContent =
++            "First-time setup. Choose a username and a password of at least 12 characters.";
++          submit.textContent = "Create account";
++          password.autocomplete = "new-password";
++        } else {
++          title.textContent = "Sign in";
++          subtitle.textContent = "Sign in to investigate PayPal Sandbox payments.";
++          submit.textContent = "Sign in";
++        }
++        form.hidden = false;
++      } catch {
++        title.textContent = "Unavailable";
++        show("The server could not be reached. Reload the page to try again.", true);
++      }
++    }
++
++    form.addEventListener("submit", async (event) => {
++      event.preventDefault();
++      submit.disabled = true;
++      show("");
++      try {
++        const response = await fetch(
++          setupRequired ? "/api/auth/setup" : "/api/auth/login",
++          {
++            method: "POST",
++            headers: {
++              "Accept": "application/json",
++              "Content-Type": "application/json"
++            },
++            body: JSON.stringify({
++              username: document.getElementById("username").value,
++              password: password.value
++            })
++          }
++        );
++        if (response.ok) {
++          window.location.replace("/");
++          return;
++        }
++        const messages = {
++          401: "Invalid username or password.",
++          409: "Setup is already complete. Reload and sign in.",
++          422: "Check the username (3–64 letters, digits, . _ -) and the password (12+ characters).",
++          429: "Too many failed attempts. Try again in a few minutes.",
++          503: "Authentication is temporarily unavailable."
++        };
++        show(messages[response.status] || "Sign-in failed. Please try again.", true);
++      } catch {
++        show("The server could not be reached.", true);
++      } finally {
++        submit.disabled = false;
++      }
++    });
++
++    init();
++  </script>
++</body>
++</html>
+diff --git a/tests/conftest.py b/tests/conftest.py
+new file mode 100644
+index 0000000..a559a64
+--- /dev/null
++++ b/tests/conftest.py
+@@ -0,0 +1,48 @@
++"""Shared test configuration.
++
++Most API tests exercise business behavior, not authentication, so they run
++with the authentication dependencies stubbed. Tests that verify real
++authentication behavior opt out with ``@pytest.mark.real_auth``.
++"""
++
++import pytest
++
++from backend import main
++
++_FAKE_SESSION = {
++    "session_id": 1,
++    "user_id": 1,
++    "username": "test.owner",
++    "role": "owner",
++}
++
++
++def pytest_configure(config):
++    config.addinivalue_line(
++        "markers",
++        "real_auth: run the test with real authentication enabled",
++    )
++
++
++@pytest.fixture(autouse=True)
++def _stub_authentication(request):
++    if request.node.get_closest_marker("real_auth"):
++        yield
++        return
++
++    main.app.dependency_overrides[main.require_user] = lambda: _FAKE_SESSION
++    main.app.dependency_overrides[main.require_csrf_user] = (
++        lambda: _FAKE_SESSION
++    )
++    try:
++        yield
++    finally:
++        main.app.dependency_overrides.pop(main.require_user, None)
++        main.app.dependency_overrides.pop(main.require_csrf_user, None)
++
++
++@pytest.fixture(autouse=True)
++def _reset_login_throttle():
++    main.login_throttle._failures.clear()
++    yield
++    main.login_throttle._failures.clear()
+diff --git a/tests/test_api.py b/tests/test_api.py
+index 67fd25b..8a47b78 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -67,22 +67,6 @@ def api_client(tmp_path):
+         app.dependency_overrides.clear()
+ 
+ 
+-def test_homepage_serves_frontend(api_client):
+-    client, _ = api_client
+-
+-    response = client.get("/")
+-
+-    assert response.status_code == 200
+-    assert "text/html" in response.headers["content-type"]
+-    assert "PayPilot AI" in response.text
+-    assert 'id="investigation-form"' in response.text
+-    assert 'id="investigation-history"' in response.text
+-    assert 'id="history-list"' in response.text
+-    assert 'id="history-message"' in response.text
+-    assert "/api/investigations" in response.text
+-    assert "does not verify settlement" in response.text.lower()
+-
+-
+ def test_health_endpoint(api_client):
+     client, _ = api_client
+ 
+diff --git a/tests/test_auth_api.py b/tests/test_auth_api.py
+new file mode 100644
+index 0000000..c0f4c67
+--- /dev/null
++++ b/tests/test_auth_api.py
+@@ -0,0 +1,324 @@
++"""End-to-end tests for authentication routes and route protection."""
++
++import re
++
++import pytest
++from fastapi.testclient import TestClient
++
++from backend import main
++from backend.auth import AuthRepository
++from backend.main import app, get_auth_repository
++
++pytestmark = pytest.mark.real_auth
++
++PASSWORD = "Strong-Test-Password-2026!"
++
++
++@pytest.fixture
++def client(tmp_path):
++    repository = AuthRepository(tmp_path / "auth.sqlite3")
++    repository.initialize()
++    app.dependency_overrides[get_auth_repository] = lambda: repository
++    try:
++        with TestClient(app, follow_redirects=False) as test_client:
++            test_client.repository = repository
++            yield test_client
++    finally:
++        app.dependency_overrides.clear()
++
++
++def setup_owner(client, username="owner.one"):
++    response = client.post(
++        "/api/auth/setup", json={"username": username, "password": PASSWORD}
++    )
++    assert response.status_code == 200
++    return response
++
++
++def page_csrf_token(client):
++    page = client.get("/")
++    assert page.status_code == 200
++    match = re.search(r'name="csrf-token" content="([^"]+)"', page.text)
++    assert match and match.group(1) != main.CSRF_PLACEHOLDER
++    return match.group(1)
++
++
++PROTECTED_GETS = [
++    "/api/investigations",
++    "/api/reconciliation/runs",
++    "/api/reconciliation/runs/1",
++    "/api/analytics/summary",
++    "/api/analytics/trends",
++    "/api/analytics/investigations",
++    "/api/paypal/orders/ORDER-1",
++    "/api/paypal/orders/ORDER-1/investigation",
++]
++
++
++@pytest.mark.parametrize("path", PROTECTED_GETS)
++def test_protected_get_routes_require_login(client, path):
++    assert client.get(path).status_code == 401
++
++
++def test_reconciliation_post_requires_login(client):
++    response = client.post("/api/reconciliation", json={"csv_text": "x"})
++    assert response.status_code == 401
++
++
++def test_public_routes_stay_public(client):
++    assert client.get("/health").status_code == 200
++    assert client.get("/login").status_code == 200
++    assert client.get("/api/auth/status").status_code == 200
++
++
++def test_status_reports_setup_required_then_complete(client):
++    assert client.get("/api/auth/status").json() == {
++        "setup_required": True,
++        "authenticated": False,
++        "username": None,
++        "role": None,
++    }
++
++    setup_owner(client)
++
++    status = client.get("/api/auth/status").json()
++    assert status["setup_required"] is False
++    assert status["authenticated"] is True
++    assert status["username"] == "owner.one"
++    assert status["role"] == "owner"
++
++
++def test_setup_works_only_once(client):
++    setup_owner(client)
++
++    second = client.post(
++        "/api/auth/setup",
++        json={"username": "attacker", "password": PASSWORD},
++    )
++
++    assert second.status_code == 409
++    assert client.repository.get_user_for_login("attacker") is None
++
++
++def test_setup_rejects_weak_input(client):
++    short = client.post(
++        "/api/auth/setup", json={"username": "owner.one", "password": "short"}
++    )
++    bad_name = client.post(
++        "/api/auth/setup", json={"username": "a b", "password": PASSWORD}
++    )
++    extra = client.post(
++        "/api/auth/setup",
++        json={"username": "owner.one", "password": PASSWORD, "role": "owner"},
++    )
++
++    assert short.status_code == 422
++    assert bad_name.status_code == 422
++    assert extra.status_code == 422
++    assert client.get("/api/auth/status").json()["setup_required"] is True
++
++
++def test_session_cookie_is_hardened(client):
++    response = setup_owner(client)
++
++    cookie = response.headers["set-cookie"].lower()
++    assert "paypilot_session=" in cookie
++    assert "httponly" in cookie
++    assert "samesite=strict" in cookie
++
++
++def test_login_success_and_protected_access(client):
++    setup_owner(client)
++    client.cookies.clear()
++
++    assert client.get("/api/investigations").status_code == 401
++
++    login = client.post(
++        "/api/auth/login",
++        json={"username": "OWNER.ONE", "password": PASSWORD},
++    )
++
++    assert login.status_code == 200
++    assert login.json() == {"username": "owner.one", "role": "owner"}
++    assert client.get("/api/investigations").status_code == 200
++
++
++def test_login_failures_are_generic(client):
++    setup_owner(client)
++    client.cookies.clear()
++
++    wrong_password = client.post(
++        "/api/auth/login",
++        json={"username": "owner.one", "password": "Wrong-Password-2026!"},
++    )
++    unknown_user = client.post(
++        "/api/auth/login",
++        json={"username": "nobody.here", "password": PASSWORD},
++    )
++
++    assert wrong_password.status_code == unknown_user.status_code == 401
++    assert wrong_password.json() == unknown_user.json()
++
++
++def test_inactive_user_cannot_login(client):
++    client.repository.create_user("disabled.user", PASSWORD, "employee")
++    import sqlite3
++
++    with sqlite3.connect(client.repository.database_path) as connection:
++        connection.execute(
++            "UPDATE auth_users SET is_active = 0 WHERE username = 'disabled.user'"
++        )
++
++    response = client.post(
++        "/api/auth/login",
++        json={"username": "disabled.user", "password": PASSWORD},
++    )
++
++    assert response.status_code == 401
++
++
++def test_repeated_failed_logins_are_throttled(client):
++    setup_owner(client)
++    client.cookies.clear()
++    bad = {"username": "owner.one", "password": "Wrong-Password-2026!"}
++
++    for _ in range(5):
++        assert client.post("/api/auth/login", json=bad).status_code == 401
++
++    assert client.post("/api/auth/login", json=bad).status_code == 429
++    # Even the correct password is refused while the limit is active.
++    good = {"username": "owner.one", "password": PASSWORD}
++    assert client.post("/api/auth/login", json=good).status_code == 429
++
++
++def test_login_events_are_audited(client):
++    import sqlite3
++
++    setup_owner(client)
++    client.cookies.clear()
++    client.post(
++        "/api/auth/login",
++        json={"username": "owner.one", "password": "Wrong-Password-2026!"},
++    )
++    client.post(
++        "/api/auth/login", json={"username": "owner.one", "password": PASSWORD}
++    )
++
++    with sqlite3.connect(client.repository.database_path) as connection:
++        rows = connection.execute(
++            "SELECT succeeded FROM auth_audit_events "
++            "WHERE event_type = 'login' ORDER BY id"
++        ).fetchall()
++
++    assert rows == [(0,), (1,)]
++
++
++def test_homepage_redirects_when_signed_out(client):
++    response = client.get("/")
++
++    assert response.status_code == 303
++    assert response.headers["location"] == "/login"
++
++
++def test_homepage_serves_frontend_with_csrf_token(client):
++    setup_owner(client)
++
++    response = client.get("/")
++
++    assert response.status_code == 200
++    assert "text/html" in response.headers["content-type"]
++    assert response.headers["cache-control"] == "no-store"
++    for fragment in (
++        'id="investigation-form"',
++        'id="investigation-history"',
++        'id="history-list"',
++        'id="history-message"',
++        "/api/investigations",
++        'id="logout-button"',
++    ):
++        assert fragment in response.text
++    assert main.CSRF_PLACEHOLDER not in response.text
++
++
++def test_reconciliation_post_requires_valid_csrf_token(client):
++    setup_owner(client)
++    token = page_csrf_token(client)
++
++    missing = client.post("/api/reconciliation", json={"csv_text": "x"})
++    wrong = client.post(
++        "/api/reconciliation",
++        json={"csv_text": "x"},
++        headers={main.CSRF_HEADER: "not-the-token"},
++    )
++
++    assert missing.status_code == 403
++    assert wrong.status_code == 403
++
++    # A valid token passes the CSRF check (later layers handle the content).
++    ok = client.post(
++        "/api/reconciliation",
++        json={"csv_text": ""},
++        headers={main.CSRF_HEADER: token},
++    )
++    assert ok.status_code not in {401, 403}
++
++
++def test_new_page_load_invalidates_previous_csrf_token(client):
++    setup_owner(client)
++    old = page_csrf_token(client)
++    page_csrf_token(client)
++
++    response = client.post(
++        "/api/reconciliation",
++        json={"csv_text": ""},
++        headers={main.CSRF_HEADER: old},
++    )
++
++    assert response.status_code == 403
++
++
++def test_logout_requires_csrf_and_revokes_session(client):
++    setup_owner(client)
++
++    assert client.post("/api/auth/logout").status_code == 403
++    assert client.get("/api/investigations").status_code == 200
++
++    token = page_csrf_token(client)
++    response = client.post(
++        "/api/auth/logout", headers={main.CSRF_HEADER: token}
++    )
++
++    assert response.status_code == 200
++    assert response.json() == {"signed_out": True}
++    assert client.get("/api/investigations").status_code == 401
++
++
++def test_revoked_cookie_is_rejected_even_if_replayed(client):
++    setup_owner(client)
++    stolen = client.cookies.get("paypilot_session")
++    token = page_csrf_token(client)
++    client.post("/api/auth/logout", headers={main.CSRF_HEADER: token})
++
++    client.cookies.set("paypilot_session", stolen)
++
++    assert client.get("/api/investigations").status_code == 401
++
++
++def test_auth_database_failure_returns_503(client):
++    class Broken:
++        def initialize(self):
++            raise OSError("controlled failure")
++
++    app.dependency_overrides.pop(get_auth_repository, None)
++    original = main.AuthRepository
++    main.AuthRepository = Broken
++    try:
++        assert client.get("/api/auth/status").status_code == 503
++    finally:
++        main.AuthRepository = original
++
++
++def test_authenticate_rejects_non_string_input():
++    repository = AuthRepository(":memory:")
++    assert repository.authenticate(None, PASSWORD) is None
++    assert repository.authenticate("x" * 100, PASSWORD) is None
+diff --git a/tests/test_reconciliation_api.py b/tests/test_reconciliation_api.py
+index 4aeb371..d9f7145 100644
+--- a/tests/test_reconciliation_api.py
++++ b/tests/test_reconciliation_api.py
+@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
+ from backend.database import InvestigationRepository, ReconciliationRepository
+ from backend.main import (
+     app,
+-    get_paypal_client,
+     get_investigation_repository,
++    get_paypal_client,
+     get_reconciliation_repository,
+     reconcile_merchant_csv,
+ )

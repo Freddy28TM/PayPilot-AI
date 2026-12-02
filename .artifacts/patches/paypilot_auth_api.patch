@@ -1,0 +1,339 @@
+--- a/backend/config.py
++++ b/backend/config.py
+@@ -21,6 +21,9 @@
+     paypal_client_id: SecretStr | None = None
+     paypal_client_secret: SecretStr | None = None
+ 
++    # Required only for the one-time initial-owner bootstrap endpoint.
++    paypilot_bootstrap_token: SecretStr | None = None
++
+ 
+ def get_settings() -> Settings:
+     settings = Settings()
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -1,17 +1,18 @@
+ """FastAPI application for PayPilot AI."""
+ 
+ import json
++import secrets
+ import sqlite3
+ from contextlib import asynccontextmanager
+ from pathlib import Path as FilePath
+ from typing import Annotated
+ 
+-from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
+-from fastapi.responses import FileResponse
++from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request
++from fastapi.responses import FileResponse, JSONResponse
+ from pydantic import BaseModel, ConfigDict, ValidationError
+ 
+ from backend.analytics import ReconciliationAnalytics
+-from backend.auth import AuthRepository
++from backend.auth import AuthRepository, _verify_password
+ from backend.config import get_settings
+ from backend.database import InvestigationRepository, ReconciliationRepository
+ from backend.evidence import (
+@@ -96,6 +97,15 @@
+     return repository
+ 
+ 
++class AuthCredentials(BaseModel):
++    """Strict username/password payload for owner bootstrap and login."""
++
++    model_config = ConfigDict(extra="forbid", strict=True)
++
++    username: str
++    password: str
++
++
+ class ReconciliationRequest(BaseModel):
+     """Strict JSON request for merchant CSV reconciliation."""
+ 
+@@ -104,6 +114,183 @@
+     csv_text: str
+ 
+ 
++_SESSION_COOKIE = "paypilot_session"
++_CSRF_COOKIE = "paypilot_csrf"
++_SESSION_TTL_HOURS = 8
++
++
++def _set_auth_cookies(response, request: Request, session_token: str, csrf_token: str):
++    """Set same-site session and readable double-submit CSRF cookies."""
++    secure = request.url.scheme == "https"
++    max_age = _SESSION_TTL_HOURS * 60 * 60
++    response.set_cookie(
++        key=_SESSION_COOKIE,
++        value=session_token,
++        max_age=max_age,
++        httponly=True,
++        secure=secure,
++        samesite="strict",
++        path="/",
++    )
++    response.set_cookie(
++        key=_CSRF_COOKIE,
++        value=csrf_token,
++        max_age=max_age,
++        httponly=False,
++        secure=secure,
++        samesite="strict",
++        path="/",
++    )
++
++
++def _clear_auth_cookies(response):
++    response.delete_cookie(_SESSION_COOKIE, path="/", httponly=True, samesite="strict")
++    response.delete_cookie(_CSRF_COOKIE, path="/", httponly=False, samesite="strict")
++
++
++def get_current_session(
++    request: Request,
++    repository: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict:
++    """Resolve the HttpOnly session cookie to an active account."""
++    token = request.cookies.get(_SESSION_COOKIE)
++    session = repository.get_session(token) if token else None
++    if session is None:
++        raise HTTPException(status_code=401, detail="Authentication is required.")
++    return session
++
++
++def require_csrf(
++    request: Request,
++    session: Annotated[dict, Depends(get_current_session)],
++    repository: Annotated[AuthRepository, Depends(get_auth_repository)],
++) -> dict:
++    """Require matching CSRF cookie, request header, and stored session hash."""
++    cookie_token = request.cookies.get(_CSRF_COOKIE, "")
++    header_token = request.headers.get("X-CSRF-Token", "")
++    if (
++        not cookie_token
++        or not header_token
++        or not secrets.compare_digest(cookie_token, header_token)
++        or not repository.validate_csrf(session["session_id"], header_token)
++    ):
++        raise HTTPException(status_code=403, detail="CSRF validation failed.")
++    return session
++
++
++@app.post("/api/auth/bootstrap", status_code=201)
++def bootstrap_initial_owner(
++    payload: AuthCredentials,
++    request: Request,
++    repository: Annotated[AuthRepository, Depends(get_auth_repository)],
++    bootstrap_token: Annotated[str | None, Header(alias="X-Bootstrap-Token")] = None,
++):
++    """Create the first owner only when a one-time deployment secret is configured."""
++    configured_token = get_settings().paypilot_bootstrap_token
++    if configured_token is None or not configured_token.get_secret_value():
++        raise HTTPException(
++            status_code=503,
++            detail="Initial owner bootstrap is not enabled on this deployment.",
++        )
++    if not bootstrap_token or not secrets.compare_digest(
++        bootstrap_token, configured_token.get_secret_value()
++    ):
++        raise HTTPException(status_code=403, detail="Bootstrap authorization failed.")
++
++    try:
++        user_id = repository.create_initial_owner(payload.username, payload.password)
++        session_token, csrf_token, expires_at = repository.create_session(
++            user_id, ttl_hours=_SESSION_TTL_HOURS
++        )
++    except ValueError as exc:
++        raise HTTPException(status_code=409, detail=str(exc)) from exc
++    except sqlite3.IntegrityError as exc:
++        raise HTTPException(status_code=409, detail="The owner account could not be created.") from exc
++    except (sqlite3.Error, OSError) as exc:
++        raise HTTPException(status_code=503, detail="Authentication services are temporarily unavailable.") from exc
++
++    response = JSONResponse(
++        status_code=201,
++        content={
++            "user": {"id": user_id, "username": payload.username.strip(), "role": "owner"},
++            "csrf_token": csrf_token,
++            "expires_at": expires_at,
++        },
++    )
++    _set_auth_cookies(response, request, session_token, csrf_token)
++    return response
++
++
++@app.post("/api/auth/login")
++def login(
++    payload: AuthCredentials,
++    request: Request,
++    repository: Annotated[AuthRepository, Depends(get_auth_repository)],
++):
++    """Authenticate an active account and issue a short-lived session."""
++    username = payload.username.strip()[:64]
++    try:
++        user = repository.get_user_for_login(username)
++        password_ok = bool(
++            user
++            and user["is_active"] == 1
++            and _verify_password(payload.password, user["password_hash"])
++        )
++        repository.record_login(username, password_ok, user["id"] if user else None)
++        if not password_ok:
++            raise HTTPException(status_code=401, detail="Invalid username or password.")
++        session_token, csrf_token, expires_at = repository.create_session(
++            user["id"], ttl_hours=_SESSION_TTL_HOURS
++        )
++    except HTTPException:
++        raise
++    except (sqlite3.Error, OSError) as exc:
++        raise HTTPException(status_code=503, detail="Authentication services are temporarily unavailable.") from exc
++
++    response = JSONResponse(
++        content={
++            "user": {"id": user["id"], "username": user["username"], "role": user["role"]},
++            "csrf_token": csrf_token,
++            "expires_at": expires_at,
++        }
++    )
++    _set_auth_cookies(response, request, session_token, csrf_token)
++    return response
++
++
++@app.get("/api/auth/me")
++def current_user(
++    session: Annotated[dict, Depends(get_current_session)],
++):
++    """Return the current authenticated user's non-sensitive account details."""
++    return {
++        "user": {
++            "id": session["user_id"],
++            "username": session["username"],
++            "role": session["role"],
++        },
++        "expires_at": session["expires_at"],
++    }
++
++
++@app.post("/api/auth/logout")
++def logout(
++    request: Request,
++    session: Annotated[dict, Depends(require_csrf)],
++    repository: Annotated[AuthRepository, Depends(get_auth_repository)],
++):
++    """Revoke the current session and clear both authentication cookies."""
++    token = request.cookies.get(_SESSION_COOKIE)
++    if token:
++        try:
++            repository.revoke_session(token)
++        except (sqlite3.Error, OSError) as exc:
++            raise HTTPException(status_code=503, detail="Authentication services are temporarily unavailable.") from exc
++    response = JSONResponse(content={"status": "logged_out"})
++    _clear_auth_cookies(response)
++    return response
++
++
+ @app.get("/", include_in_schema=False)
+ def serve_frontend() -> FileResponse:
+     """Serve the PayPilot AI investigation interface."""
+--- /dev/null
++++ b/tests/test_auth_api.py
+@@ -0,0 +1,100 @@
++"""Integration tests for authentication HTTP endpoints."""
++
++import pytest
++from fastapi.testclient import TestClient
++from pydantic import SecretStr
++
++from backend import main
++from backend.auth import AuthRepository
++from backend.config import Settings
++
++
++@pytest.fixture
++def auth_api(tmp_path, monkeypatch):
++    repository = AuthRepository(tmp_path / "auth-api.sqlite3")
++    repository.initialize()
++    monkeypatch.setattr(main, "get_settings", lambda: Settings(
++        paypilot_bootstrap_token=SecretStr("test-bootstrap-secret")
++    ))
++    main.app.dependency_overrides[main.get_auth_repository] = lambda: repository
++    try:
++        with TestClient(main.app) as client:
++            yield client, repository
++    finally:
++        main.app.dependency_overrides.pop(main.get_auth_repository, None)
++
++
++def test_bootstrap_requires_configured_secret(auth_api):
++    client, _ = auth_api
++    response = client.post(
++        "/api/auth/bootstrap",
++        json={"username": "first.owner", "password": "A-long-owner-password-2026"},
++    )
++    assert response.status_code == 403
++
++
++def test_bootstrap_creates_owner_and_securely_issues_session(auth_api):
++    client, repository = auth_api
++    response = client.post(
++        "/api/auth/bootstrap",
++        headers={"X-Bootstrap-Token": "test-bootstrap-secret"},
++        json={"username": "first.owner", "password": "A-long-owner-password-2026"},
++    )
++
++    assert response.status_code == 201
++    assert response.json()["user"]["role"] == "owner"
++    assert response.json()["csrf_token"]
++    cookies = response.headers.get_list("set-cookie")
++    session_cookie = next(value for value in cookies if value.startswith("paypilot_session="))
++    csrf_cookie = next(value for value in cookies if value.startswith("paypilot_csrf="))
++    assert "httponly" in session_cookie.lower()
++    assert "samesite=strict" in session_cookie.lower()
++    assert "httponly" not in csrf_cookie.lower()
++    assert "samesite=strict" in csrf_cookie.lower()
++    assert client.get("/api/auth/me").json()["user"]["username"] == "first.owner"
++
++    duplicate = client.post(
++        "/api/auth/bootstrap",
++        headers={"X-Bootstrap-Token": "test-bootstrap-secret"},
++        json={"username": "second.owner", "password": "A-long-owner-password-2026"},
++    )
++    assert duplicate.status_code == 409
++    assert repository.get_user_for_login("second.owner") is None
++
++
++def test_login_rejects_invalid_credentials_with_generic_error(auth_api):
++    client, repository = auth_api
++    repository.create_initial_owner("login.owner", "A-long-owner-password-2026")
++
++    response = client.post(
++        "/api/auth/login",
++        json={"username": "login.owner", "password": "wrong-password-value"},
++    )
++    assert response.status_code == 401
++    assert response.json()["detail"] == "Invalid username or password."
++    assert client.get("/api/auth/me").status_code == 401
++
++
++def test_login_me_and_csrf_protected_logout(auth_api):
++    client, repository = auth_api
++    repository.create_initial_owner("login.owner", "A-long-owner-password-2026")
++
++    login = client.post(
++        "/api/auth/login",
++        json={"username": "login.owner", "password": "A-long-owner-password-2026"},
++    )
++    assert login.status_code == 200
++    assert login.json()["user"]["role"] == "owner"
++    csrf_token = login.json()["csrf_token"]
++    assert client.get("/api/auth/me").status_code == 200
++
++    rejected = client.post("/api/auth/logout")
++    assert rejected.status_code == 403
++
++    logout = client.post(
++        "/api/auth/logout",
++        headers={"X-CSRF-Token": csrf_token},
++    )
++    assert logout.status_code == 200
++    assert logout.json() == {"status": "logged_out"}
++    assert client.get("/api/auth/me").status_code == 401
